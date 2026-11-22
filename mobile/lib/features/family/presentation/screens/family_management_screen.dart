@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/section_header.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/data/repositories/auth_repository_impl.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -163,142 +164,265 @@ class FamilyManagementScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: AppSpacing.screenPadding,
-        children: [
-          Card(
-            child: Padding(
-              padding: AppSpacing.cardPadding,
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 26,
-                    backgroundColor: AppColors.primaryLight,
-                    child: Text(
-                      (user?.name.isNotEmpty == true)
-                          ? user!.name[0].toUpperCase()
-                          : 'U',
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 20,
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              padding: AppSpacing.screenPadding,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    border: Border.all(color: AppColors.borderOf(context)),
+                    boxShadow: AppSpacing.subtleCardShadow(context),
+                  ),
+                  padding: AppSpacing.cardPadding,
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 24,
+                        backgroundColor: AppColors.softTint(
+                          context,
+                          AppColors.primaryOf(context),
+                        ),
+                        child: Text(
+                          (user?.name.isNotEmpty == true)
+                              ? user!.name[0].toUpperCase()
+                              : 'U',
+                          style: TextStyle(
+                            color: AppColors.primaryOf(context),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 18,
+                          ),
+                        ),
                       ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              user?.name ?? 'Pengguna',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              user?.email ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      _RoleBadge(
+                        roleSlug: activeFamily?.roleSlug ?? 'member',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                SectionHeader(
+                  title: 'Keluarga Aktif',
+                  trailing: TextButton.icon(
+                    onPressed: () => context.push('/onboarding-family'),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Tambah / Gabung'),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user?.name ?? 'Pengguna',
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                if (user != null)
+                  ...user.families.map((fam) {
+                    final isSelected = fam.id == activeFamily?.id;
+                    final primary = AppColors.primaryOf(context);
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceOf(context),
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusMd),
+                        border: Border.all(
+                          color: isSelected
+                              ? primary
+                              : AppColors.borderOf(context),
+                          width: isSelected ? 1.4 : 1,
+                        ),
+                        boxShadow: AppSpacing.subtleCardShadow(context),
+                      ),
+                      child: ListTile(
+                        leading: Icon(
+                          isSelected
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_off_rounded,
+                          color: primary,
+                        ),
+                        title: Text(
+                          fam.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium,
                         ),
-                        Text(
-                          user?.email ?? '',
+                        subtitle: Text(
+                          'Peran: ${fam.roleSlug.toUpperCase()} • ${fam.currencyCode}',
                           style: theme.textTheme.bodySmall,
                         ),
-                      ],
-                    ),
-                  ),
-                  Chip(
-                    label: Text(
-                      (activeFamily?.roleSlug ?? 'member').toUpperCase(),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Keluarga Aktif & Perpindahan',
-                style: theme.textTheme.titleMedium,
-              ),
-              TextButton.icon(
-                onPressed: () => context.push('/onboarding-family'),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Tambah / Gabung'),
-              ),
-            ],
-          ),
-          if (user != null)
-            ...user.families.map((fam) {
-              final isSelected = fam.id == activeFamily?.id;
-              return Card(
-                margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: ListTile(
-                  leading: Icon(
-                    isSelected
-                        ? Icons.radio_button_checked_rounded
-                        : Icons.radio_button_off_rounded,
-                    color: AppColors.primary,
-                  ),
-                  title: Text(fam.name),
-                  subtitle: Text(
-                    'Peran: ${fam.roleSlug.toUpperCase()} • Mata Uang: ${fam.currencyCode}',
-                  ),
-                  onTap: isSelected
-                      ? null
-                      : () async {
-                          await ref
-                              .read(authNotifierProvider.notifier)
-                              .switchActiveFamily(fam.id);
-                          ref.invalidate(dashboardSummaryProvider);
-                          ref.invalidate(walletsListProvider);
-                          ref.invalidate(transactionsListProvider);
-                          ref.invalidate(familyMembersProvider);
-                        },
+                        onTap: isSelected
+                            ? null
+                            : () async {
+                                await ref
+                                    .read(authNotifierProvider.notifier)
+                                    .switchActiveFamily(fam.id);
+                                ref.invalidate(dashboardSummaryProvider);
+                                ref.invalidate(walletsListProvider);
+                                ref.invalidate(transactionsListProvider);
+                                ref.invalidate(familyMembersProvider);
+                              },
+                      ),
+                    );
+                  }),
+                const SizedBox(height: AppSpacing.lg),
+                SectionHeader(
+                  title: 'Anggota (${activeFamily?.name ?? ''})',
+                  trailing: activeFamily != null
+                      ? FilledButton.tonalIcon(
+                          onPressed: () =>
+                              _showInviteDialog(context, ref, activeFamily.id),
+                          icon: const Icon(
+                            Icons.person_add_alt_1_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('Undang'),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: 6,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        )
+                      : null,
                 ),
-              );
-            }),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Anggota Keluarga (${activeFamily?.name ?? ''})',
-                style: theme.textTheme.titleMedium,
-              ),
-              if (activeFamily != null)
-                TextButton.icon(
-                  onPressed: () =>
-                      _showInviteDialog(context, ref, activeFamily.id),
-                  icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
-                  label: const Text('Undang'),
-                ),
-            ],
-          ),
-          membersAsync.when(
-            loading: () => const SkeletonLoadingList(itemCount: 3),
-            error: (err, _) => ErrorStateView(
-              message: err.toString(),
-              onRetry: () => ref.invalidate(familyMembersProvider),
-            ),
-            data: (members) => Column(
-              children: members.map((m) {
-                final userMap =
-                    (m['user'] as Map<String, dynamic>?) ??
-                    <String, dynamic>{};
-                final roleSlug = (m['role_slug'] ?? 'member').toString();
-                return Card(
-                  margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      child: Icon(Icons.person_outline),
-                    ),
-                    title: Text((userMap['name'] ?? 'Anggota').toString()),
-                    subtitle: Text((userMap['email'] ?? '').toString()),
-                    trailing: Chip(label: Text(roleSlug.toUpperCase())),
+                const SizedBox(height: AppSpacing.sm),
+                membersAsync.when(
+                  loading: () => const LoadingSkeleton(itemCount: 3),
+                  error: (err, _) => ErrorStateView(
+                    message: err.toString(),
+                    onRetry: () => ref.invalidate(familyMembersProvider),
                   ),
-                );
-              }).toList(),
+                  data: (members) => Column(
+                    children: members.map((m) {
+                      final userMap =
+                          (m['user'] as Map<String, dynamic>?) ??
+                          <String, dynamic>{};
+                      final roleSlug = (m['role_slug'] ?? 'member').toString();
+                      final memberName =
+                          (userMap['name'] ?? 'Anggota').toString();
+                      final memberEmail = (userMap['email'] ?? '').toString();
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceOf(context),
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusMd),
+                          border: Border.all(color: AppColors.borderOf(context)),
+                          boxShadow: AppSpacing.subtleCardShadow(context),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.md,
+                        ),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 20,
+                              backgroundColor: AppColors.softTint(
+                                context,
+                                AppColors.primaryOf(context),
+                              ),
+                              child: Icon(
+                                Icons.person_outline_rounded,
+                                color: AppColors.primaryOf(context),
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    memberName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelLarge,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    memberEmail,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            _RoleBadge(roleSlug: roleSlug),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RoleBadge extends StatelessWidget {
+  final String roleSlug;
+
+  const _RoleBadge({required this.roleSlug});
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = roleSlug.toLowerCase();
+    final Color color = normalized == 'owner'
+        ? AppColors.primaryOf(context)
+        : (normalized == 'admin' ? AppColors.secondary : AppColors.warning);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppColors.softTint(context, color),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+      ),
+      child: Text(
+        roleSlug.toUpperCase(),
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.4,
+        ),
       ),
     );
   }

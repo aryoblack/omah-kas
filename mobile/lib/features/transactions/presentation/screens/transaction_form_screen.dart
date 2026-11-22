@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../dashboard/presentation/screens/dashboard_screen.dart';
 import '../../../wallets/domain/entities/wallet_entity.dart';
@@ -176,77 +177,133 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Catat Transaksi Cepat')),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: AppSpacing.screenPadding,
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(
-                      value: 'expense',
-                      label: Text('Pengeluaran'),
-                      icon: Icon(Icons.arrow_upward_rounded),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: AppSpacing.screenPadding,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceOf(context),
+                        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                        border: Border.all(color: AppColors.borderOf(context)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _TxTypePill(
+                              label: 'Pengeluaran',
+                              icon: Icons.north_east_rounded,
+                              activeColor: AppColors.expense,
+                              selected: _selectedType == 'expense',
+                              onTap: () => setState(() {
+                                _selectedType = 'expense';
+                                _selectedCategoryId = null;
+                              }),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: _TxTypePill(
+                              label: 'Pemasukan',
+                              icon: Icons.south_west_rounded,
+                              activeColor: AppColors.income,
+                              selected: _selectedType == 'income',
+                              onTap: () => setState(() {
+                                _selectedType = 'income';
+                                _selectedCategoryId = null;
+                              }),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: _TxTypePill(
+                              label: 'Transfer',
+                              icon: Icons.swap_horiz_rounded,
+                              activeColor: AppColors.transfer,
+                              selected: _selectedType == 'transfer',
+                              onTap: () => setState(() {
+                                _selectedType = 'transfer';
+                                _selectedCategoryId = null;
+                              }),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    ButtonSegment(
-                      value: 'income',
-                      label: Text('Pemasukan'),
-                      icon: Icon(Icons.arrow_downward_rounded),
+                    const SizedBox(height: AppSpacing.lg),
+                    if (_errorMessage != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.softTint(context, AppColors.expense),
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusSm),
+                        ),
+                        child: Text(
+                          _errorMessage!,
+                          style: const TextStyle(color: AppColors.expense),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
+                    TextFormField(
+                      key: const Key('tx_amount_field'),
+                      controller: _amountController,
+                      keyboardType: TextInputType.number,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Nominal (IDR)',
+                        prefixText: 'Rp ',
+                      ),
+                      validator: (val) {
+                        final digits =
+                            (val ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+                        final parsed = int.tryParse(digits) ?? 0;
+                        if (parsed <= 0) {
+                          return 'Nominal harus lebih besar dari Rp 0';
+                        }
+                        return null;
+                      },
                     ),
-                    ButtonSegment(
-                      value: 'transfer',
-                      label: Text('Transfer'),
-                      icon: Icon(Icons.swap_horiz_rounded),
+                    const SizedBox(height: AppSpacing.sm),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final preset in const [
+                            ('50rb', '50000'),
+                            ('100rb', '100000'),
+                            ('250rb', '250000'),
+                            ('500rb', '500000'),
+                            ('1jt', '1000000'),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: AppFilterChip(
+                                label: preset.$1,
+                                selected: _amountController.text == preset.$2,
+                                onSelected: () {
+                                  setState(() {
+                                    _amountController.text = preset.$2;
+                                  });
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ],
-                  selected: {_selectedType},
-                  onSelectionChanged: (sel) {
-                    setState(() {
-                      _selectedType = sel.first;
-                      _selectedCategoryId = null;
-                    });
-                  },
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                if (_errorMessage != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: AppColors.expenseSoft,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      _errorMessage!,
-                      style: const TextStyle(color: AppColors.expense),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                ],
-                TextFormField(
-                  key: const Key('tx_amount_field'),
-                  controller: _amountController,
-                  keyboardType: TextInputType.number,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Nominal (IDR)',
-                    prefixText: 'Rp ',
-                  ),
-                  validator: (val) {
-                    final digits =
-                        (val ?? '').replaceAll(RegExp(r'[^0-9]'), '');
-                    final parsed = int.tryParse(digits) ?? 0;
-                    if (parsed <= 0) {
-                      return 'Nominal harus lebih besar dari Rp 0';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: AppSpacing.md),
                 DropdownButtonFormField<int>(
                   initialValue: effectiveWalletId,
                   decoration: InputDecoration(
@@ -345,29 +402,35 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   },
                 ),
                 const SizedBox(height: AppSpacing.md),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.calendar_today_outlined),
-                  title: const Text('Tanggal Transaksi'),
-                  subtitle: Text(
-                    _selectedDate.toIso8601String().substring(0, 10),
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    border: Border.all(color: AppColors.borderOf(context)),
                   ),
-                  trailing: TextButton(
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: _selectedDate,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2100),
-                      );
-                      if (picked != null) {
-                        setState(() => _selectedDate = picked);
-                      }
-                    },
-                    child: const Text('Ubah Tanggal'),
+                  child: ListTile(
+                    leading: const Icon(Icons.calendar_today_outlined),
+                    title: const Text('Tanggal Transaksi'),
+                    subtitle: Text(
+                      _selectedDate.toIso8601String().substring(0, 10),
+                    ),
+                    trailing: TextButton(
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _selectedDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2100),
+                        );
+                        if (picked != null) {
+                          setState(() => _selectedDate = picked);
+                        }
+                      },
+                      child: const Text('Ubah'),
+                    ),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: AppSpacing.md),
                 TextFormField(
                   controller: _notesController,
                   maxLines: 2,
@@ -376,18 +439,79 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
-                ElevatedButton.icon(
+                PrimaryButton(
                   key: const Key('tx_submit_button'),
+                  label: 'Simpan Transaksi',
+                  icon: Icons.check_circle_outline_rounded,
+                  isLoading: _isSubmitting,
                   onPressed: _isSubmitting
                       ? null
                       : () => _submit(wallets, allCategories),
-                  icon: const Icon(Icons.check_circle_outline_rounded),
-                  label: Text(
-                    _isSubmitting ? 'Menyimpan...' : 'Simpan Transaksi',
-                  ),
                 ),
-              ],
+                  ],
+                ),
+              ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TxTypePill extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color activeColor;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _TxTypePill({
+    required this.label,
+    required this.icon,
+    required this.activeColor,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        decoration: BoxDecoration(
+          color: selected ? activeColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: selected
+                    ? Colors.white
+                    : theme.textTheme.bodyMedium?.color,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: selected
+                      ? Colors.white
+                      : theme.textTheme.bodyMedium?.color,
+                ),
+              ),
+            ],
           ),
         ),
       ),
