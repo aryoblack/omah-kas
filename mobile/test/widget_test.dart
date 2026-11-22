@@ -15,6 +15,7 @@ import 'package:family_finance/features/auth/domain/repositories/auth_repository
 import 'package:family_finance/features/transactions/data/repositories/transaction_repository_impl.dart';
 import 'package:family_finance/shared/widgets/balance_card.dart';
 import 'package:family_finance/shared/widgets/budget_progress_card.dart';
+import 'package:family_finance/shared/widgets/custom_bottom_navigation.dart';
 import 'package:family_finance/shared/widgets/income_expense_card.dart';
 import 'package:family_finance/shared/widgets/transaction_tile.dart';
 import 'package:family_finance/shared/widgets/wallet_card.dart';
@@ -182,7 +183,7 @@ void main() {
 
     test('AppTheme provides light and dark themes with official #16A34A primary color', () {
       expect(AppTheme.lightTheme.colorScheme.primary, AppColors.primary);
-      expect(AppTheme.darkTheme.colorScheme.primary, AppColors.primary);
+      expect(AppTheme.darkTheme.colorScheme.primary, AppColors.primaryBright);
       expect(AppTheme.lightTheme.colorScheme.secondary, AppColors.secondary);
     });
 
@@ -559,7 +560,7 @@ void main() {
       await tester.tap(find.byKey(const Key('login_submit_button')));
       await tester.pumpAndSettle();
 
-      final bottomNav = find.byType(BottomNavigationBar);
+      final bottomNav = find.byType(CustomBottomNavigation);
       expect(bottomNav, findsOneWidget);
       expect(
         find.descendant(of: bottomNav, matching: find.text('Home')),

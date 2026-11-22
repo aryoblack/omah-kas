@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/utils/money_formatter.dart';
+import 'section_header.dart';
+
+typedef TransactionItem = TransactionTile;
 
 class TransactionTile extends StatelessWidget {
   final String title;
@@ -10,6 +13,7 @@ class TransactionTile extends StatelessWidget {
   final String type; // income, expense, transfer
   final String visibility; // shared, private
   final String currencyCode;
+  final String? categoryName;
   final String? syncStatus;
   final VoidCallback? onTap;
 
@@ -21,6 +25,7 @@ class TransactionTile extends StatelessWidget {
     required this.type,
     this.visibility = 'shared',
     this.currencyCode = 'IDR',
+    this.categoryName,
     this.syncStatus,
     this.onTap,
   });
@@ -30,34 +35,32 @@ class TransactionTile extends StatelessWidget {
     final theme = Theme.of(context);
 
     final Color accent;
-    final Color softBg;
-    final IconData icon;
     final String signPrefix;
 
     switch (type) {
       case 'income':
         accent = AppColors.income;
-        softBg = AppColors.incomeSoft;
-        icon = Icons.south_west_rounded;
         signPrefix = '+';
         break;
       case 'transfer':
         accent = AppColors.transfer;
-        softBg = AppColors.transferSoft;
-        icon = Icons.swap_horiz_rounded;
         signPrefix = '';
         break;
       default:
         accent = AppColors.expense;
-        softBg = AppColors.expenseSoft;
-        icon = Icons.north_east_rounded;
         signPrefix = '-';
     }
 
     final formattedAmount =
         '$signPrefix${MoneyFormatter.formatIdr(amountDecimal, currencyCode: currencyCode)}';
 
-    return Card(
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        border: Border.all(color: AppColors.borderOf(context)),
+        boxShadow: AppSpacing.subtleCardShadow(context),
+      ),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
@@ -68,14 +71,10 @@ class TransactionTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: softBg,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: accent, size: 20),
+              CategoryIcon(
+                categoryName: categoryName ?? subtitle,
+                type: type,
+                size: 42,
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -124,8 +123,9 @@ class TransactionTile extends StatelessWidget {
               Text(
                 formattedAmount,
                 style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
                   color: accent,
-                  fontSize: 15,
                 ),
               ),
             ],

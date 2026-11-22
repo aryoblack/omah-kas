@@ -6,6 +6,7 @@ class AppColors {
   // Official Brand & Financial Palette
   static const Color primary = Color(0xFF16A34A); // Emerald Green
   static const Color primaryDark = Color(0xFF15803D);
+  static const Color primaryBright = Color(0xFF22C55E); // Dark Mode Primary
   static const Color primaryLight = Color(0xFFDCFCE7);
 
   static const Color secondary = Color(0xFF0D9488); // Teal
@@ -31,11 +32,34 @@ class AppColors {
   static const Color textSecondaryLight = Color(0xFF64748B);
 
   // Dark Mode Surfaces & Typography
-  static const Color backgroundDark = Color(0xFF0B1120);
+  static const Color backgroundDark = Color(0xFF0F172A);
   static const Color surfaceDark = Color(0xFF1E293B);
   static const Color borderDark = Color(0xFF334155);
   static const Color textPrimaryDark = Color(0xFFF8FAFC);
   static const Color textSecondaryDark = Color(0xFF94A3B8);
+
+  static Color softTint(BuildContext context, Color accent) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return accent.withValues(alpha: isDark ? 0.18 : 0.12);
+  }
+
+  static Color borderOf(BuildContext context) {
+    return Theme.of(context).brightness == Brightness.dark
+        ? borderDark
+        : borderLight;
+  }
+
+  static Color surfaceOf(BuildContext context) {
+    return Theme.of(context).brightness == Brightness.dark
+        ? surfaceDark
+        : surfaceLight;
+  }
+
+  static Color primaryOf(BuildContext context) {
+    return Theme.of(context).brightness == Brightness.dark
+        ? primaryBright
+        : primary;
+  }
 
   static Color parseHex(String? hex, {Color fallback = primary}) {
     if (hex == null || hex.trim().isEmpty) {

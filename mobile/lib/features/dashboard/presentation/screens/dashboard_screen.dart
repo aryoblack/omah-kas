@@ -9,6 +9,7 @@ import '../../../../core/utils/money_formatter.dart';
 import '../../../../shared/widgets/balance_card.dart';
 import '../../../../shared/widgets/budget_progress_card.dart';
 import '../../../../shared/widgets/income_expense_card.dart';
+import '../../../../shared/widgets/section_header.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/transaction_tile.dart';
 import '../../../../shared/widgets/wallet_card.dart';
@@ -65,12 +66,33 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Family Finance'),
+        titleSpacing: AppSpacing.lg,
+        title: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset(
+                'assets/images/logo.png',
+                width: 28,
+                height: 28,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm + 2),
+            const Flexible(
+              child: Text(
+                'Family Finance',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
         actions: [
           summaryAsync.maybeWhen(
             data: (summary) => Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.md),
-              child: SyncStatusIndicator(
+              padding: const EdgeInsets.only(right: AppSpacing.xs),
+              child: SyncStatusBadge(
                 pendingCount: summary.pendingSyncCount,
                 isOnline: summary.isOnline,
                 onTap: () => context.push('/sync-center'),
@@ -79,207 +101,256 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             orElse: () => const SizedBox.shrink(),
           ),
           IconButton(
-            tooltip: 'Perencanaan & Notifikasi',
-            icon: const Icon(Icons.savings_outlined),
+            tooltip: 'Notifikasi & Perencanaan',
+            icon: const Icon(Icons.notifications_outlined, size: 22),
             onPressed: () => context.push('/planning'),
           ),
           IconButton(
-            tooltip: 'Rekening & Dompet',
-            icon: const Icon(Icons.account_balance_wallet_outlined),
-            onPressed: () => context.push('/wallets'),
+            tooltip: 'Keamanan & Profil Keluarga',
+            icon: const Icon(Icons.shield_outlined, size: 21),
+            onPressed: () => context.go('/family'),
           ),
+          const SizedBox(width: AppSpacing.xs),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(dashboardSummaryProvider);
-          await ref.read(dashboardSummaryProvider.future);
-        },
-        child: summaryAsync.when(
-          loading: () => const Padding(
-            padding: AppSpacing.screenPadding,
-            child: SkeletonLoadingList(itemCount: 5),
-          ),
-          error: (err, _) => ErrorStateView(
-            message: err.toString(),
-            onRetry: () => ref.invalidate(dashboardSummaryProvider),
-          ),
-          data: (summary) => ListView(
-            padding: AppSpacing.screenPadding,
-            children: [
-              BalanceCard(
-                familyName: summary.familyName,
-                totalBalanceDecimal: summary.totalBalance,
-                currencyCode: summary.currencyCode,
-                subtitle:
-                    'Arus Kas Bersih Bulan Ini: ${MoneyFormatter.formatIdr(summary.netCashflow, currencyCode: summary.currencyCode, showSign: true)}',
-                onFamilyTap: () => context.go('/family'),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              IncomeExpenseCard(
-                incomeDecimal: summary.monthlyIncome,
-                expenseDecimal: summary.monthlyExpense,
-                currencyCode: summary.currencyCode,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              if (summary.hasBudget) ...[
-                BudgetProgressCard(
-                  budgetedDecimal: summary.budgetedAmount,
-                  spentDecimal: summary.budgetSpentAmount,
-                  remainingDecimal: summary.budgetRemainingAmount,
-                  utilizationPercent: summary.budgetUtilizationPercent,
-                  currencyCode: summary.currencyCode,
+      body: SafeArea(
+        top: false,
+        child: RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(dashboardSummaryProvider);
+            await ref.read(dashboardSummaryProvider.future);
+          },
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: summaryAsync.when(
+                loading: () => const Padding(
+                  padding: AppSpacing.screenPadding,
+                  child: LoadingSkeleton(itemCount: 5),
                 ),
-                const SizedBox(height: AppSpacing.lg),
-              ],
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Rekening & Dompet',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  TextButton.icon(
-                    onPressed: () => context.push('/wallets'),
-                    icon: const Icon(Icons.chevron_right_rounded, size: 18),
-                    label: const Text('Kelola'),
-                  ),
-                ],
-              ),
-              if (summary.wallets.isEmpty)
-                Card(
-                  child: Padding(
-                    padding: AppSpacing.cardPadding,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Belum ada rekening. Tambahkan rekening untuk mulai mencatat.',
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => context.push('/wallets'),
-                          child: const Text('Tambah'),
-                        ),
-                      ],
+                error: (err, _) => ErrorStateView(
+                  message: err.toString(),
+                  onRetry: () => ref.invalidate(dashboardSummaryProvider),
+                ),
+                data: (summary) => ListView(
+                  padding: AppSpacing.screenPadding,
+                  children: [
+                    BalanceCard(
+                      familyName: summary.familyName,
+                      totalBalanceDecimal: summary.totalBalance,
+                      currencyCode: summary.currencyCode,
+                      subtitle:
+                          'Arus Kas Bersih Bulan Ini: ${MoneyFormatter.formatIdr(summary.netCashflow, currencyCode: summary.currencyCode, showSign: true)}',
+                      onFamilyTap: () => context.go('/family'),
                     ),
-                  ),
-                )
-              else
-                ...summary.wallets.take(3).map(
-                      (wallet) => Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: WalletCard(
-                          name: wallet.name,
-                          typeLabel: wallet.typeLabel,
-                          balanceDecimal: wallet.cachedBalance,
-                          currencyCode: wallet.currencyCode,
-                          visibility: wallet.visibility,
-                          institutionName: wallet.institutionName,
-                          colorHex: wallet.color,
-                          onTap: () => context.push('/wallets'),
-                        ),
+                    const SizedBox(height: AppSpacing.lg),
+                    IncomeExpenseCard(
+                      incomeDecimal: summary.monthlyIncome,
+                      expenseDecimal: summary.monthlyExpense,
+                      currencyCode: summary.currencyCode,
+                    ),
+                    if (summary.hasBudget) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      BudgetProgressCard(
+                        budgetedDecimal: summary.budgetedAmount,
+                        spentDecimal: summary.budgetSpentAmount,
+                        remainingDecimal: summary.budgetRemainingAmount,
+                        utilizationPercent: summary.budgetUtilizationPercent,
+                        currencyCode: summary.currencyCode,
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.xl),
+                    SectionHeader(
+                      title: 'Rekening & Dompet',
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextButton(
+                            onPressed: () => context.push('/wallets'),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text('Kelola'),
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          FilledButton.tonalIcon(
+                            onPressed: () => context.push('/wallets'),
+                            icon: const Icon(Icons.add_rounded, size: 16),
+                            label: const Text('Tambah'),
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: 6,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-              if (summary.expenseCategories.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  'Rincian Pengeluaran Terbesar',
-                  style: theme.textTheme.titleMedium,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Card(
-                  child: Padding(
-                    padding: AppSpacing.cardPadding,
-                    child: Column(
-                      children: summary.expenseCategories.take(4).map((cat) {
-                        final pct = double.tryParse(
-                              (cat['percentage'] ?? '0').toString(),
-                            ) ??
-                            0.0;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 10,
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  color: AppColors.parseHex(
-                                    cat['color'] as String?,
-                                    fallback: AppColors.expense,
-                                  ),
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Expanded(
-                                child: Text(
-                                  (cat['name'] ?? 'Kategori').toString(),
-                                  style: theme.textTheme.bodyLarge,
-                                ),
-                              ),
-                              Text(
-                                '${pct.toStringAsFixed(1)}%',
-                                style: theme.textTheme.bodySmall,
-                              ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (summary.wallets.isEmpty)
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceOf(context),
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusMd),
+                          border:
+                              Border.all(color: AppColors.borderOf(context)),
+                        ),
+                        child: EmptyState(
+                          title: 'Belum Ada Rekening',
+                          message:
+                              'Tambahkan Kas Tunai, BCA, Mandiri, DANA, atau GoPay untuk mulai mencatat.',
+                          icon: Icons.account_balance_wallet_outlined,
+                          actionLabel: 'Tambah Rekening',
+                          onAction: () => context.push('/wallets'),
+                        ),
+                      )
+                    else
+                      SizedBox(
+                        height: 152,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: summary.wallets.length,
+                          separatorBuilder: (_, __) =>
                               const SizedBox(width: AppSpacing.md),
-                              Text(
-                                MoneyFormatter.formatIdr(
-                                  (cat['total_amount'] ?? '0.00').toString(),
-                                  currencyCode: summary.currencyCode,
-                                ),
-                                style: theme.textTheme.labelLarge,
+                          itemBuilder: (context, index) {
+                            final wallet = summary.wallets[index];
+                            return WalletCard(
+                              name: wallet.name,
+                              typeLabel: wallet.typeLabel,
+                              balanceDecimal: wallet.cachedBalance,
+                              currencyCode: wallet.currencyCode,
+                              visibility: wallet.visibility,
+                              institutionName: wallet.institutionName,
+                              accountNumber: wallet.accountNumber,
+                              colorHex: wallet.color,
+                              compact: true,
+                              onTap: () => context.push('/wallets'),
+                            );
+                          },
+                        ),
+                      ),
+                    if (summary.expenseCategories.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      const SectionHeader(title: 'Rincian Pengeluaran Terbesar'),
+                      const SizedBox(height: AppSpacing.sm),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceOf(context),
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusMd),
+                          border:
+                              Border.all(color: AppColors.borderOf(context)),
+                          boxShadow: AppSpacing.subtleCardShadow(context),
+                        ),
+                        padding: AppSpacing.cardPadding,
+                        child: Column(
+                          children:
+                              summary.expenseCategories.take(4).map((cat) {
+                            final pct = double.tryParse(
+                                  (cat['percentage'] ?? '0').toString(),
+                                ) ??
+                                0.0;
+                            return Padding(
+                              padding:
+                                  const EdgeInsets.only(bottom: AppSpacing.sm),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 10,
+                                    height: 10,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.parseHex(
+                                        cat['color'] as String?,
+                                        fallback: AppColors.expense,
+                                      ),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: Text(
+                                      (cat['name'] ?? 'Kategori').toString(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodyLarge,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${pct.toStringAsFixed(1)}%',
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                  const SizedBox(width: AppSpacing.md),
+                                  CurrencyText(
+                                    amountDecimal:
+                                        (cat['total_amount'] ?? '0.00')
+                                            .toString(),
+                                    currencyCode: summary.currencyCode,
+                                    style: theme.textTheme.labelLarge,
+                                  ),
+                                ],
                               ),
-                            ],
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.xl),
+                    SectionHeader(
+                      title: 'Transaksi Terbaru',
+                      actionLabel: 'Lihat Semua',
+                      onAction: () => context.go('/transactions'),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    if (summary.recentTransactions.isEmpty)
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceOf(context),
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusMd),
+                          border:
+                              Border.all(color: AppColors.borderOf(context)),
+                        ),
+                        child: EmptyState(
+                          title: 'Belum Ada Transaksi',
+                          message:
+                              'Catat pemasukan atau pengeluaran keluarga pertama Anda.',
+                          icon: Icons.receipt_long_outlined,
+                          actionLabel: 'Tambah Transaksi',
+                          onAction: () => context.go('/add-transaction'),
+                        ),
+                      )
+                    else
+                      ...summary.recentTransactions.map(
+                        (tx) => Padding(
+                          padding:
+                              const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: TransactionItem(
+                            title: tx.displayTitle,
+                            subtitle: tx.displaySubtitle,
+                            amountDecimal: tx.amount,
+                            type: tx.type,
+                            visibility: tx.visibility,
+                            currencyCode: summary.currencyCode,
+                            categoryName: tx.categoryName,
+                            syncStatus: tx.syncStatus,
+                            onTap: () =>
+                                context.push('/transactions/${tx.uuid}'),
                           ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
+                        ),
+                      ),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
                 ),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Transaksi Terbaru',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  TextButton(
-                    onPressed: () => context.go('/transactions'),
-                    child: const Text('Lihat Semua'),
-                  ),
-                ],
               ),
-              if (summary.recentTransactions.isEmpty)
-                EmptyStateView(
-                  title: 'Belum Ada Transaksi',
-                  message:
-                      'Catat pemasukan atau pengeluaran keluarga pertama Anda.',
-                  icon: Icons.receipt_long_outlined,
-                  actionLabel: 'Tambah Transaksi',
-                  onAction: () => context.go('/add-transaction'),
-                )
-              else
-                ...summary.recentTransactions.map(
-                  (tx) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: TransactionTile(
-                      title: tx.displayTitle,
-                      subtitle: tx.displaySubtitle,
-                      amountDecimal: tx.amount,
-                      type: tx.type,
-                      visibility: tx.visibility,
-                      currencyCode: summary.currencyCode,
-                      syncStatus: tx.syncStatus,
-                      onTap: () => context.push('/transactions/${tx.uuid}'),
-                    ),
-                  ),
-                ),
-            ],
+            ),
           ),
         ),
       ),
