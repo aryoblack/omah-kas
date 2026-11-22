@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/money_formatter.dart';
+import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/wallet_card.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -48,26 +49,30 @@ class WalletsScreen extends ConsumerWidget {
     final created = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: AppSpacing.xl,
-                right: AppSpacing.xl,
-                top: AppSpacing.xl,
-                bottom:
-                    MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.xl,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Tambah Rekening / Dompet',
-                      style: Theme.of(ctx).textTheme.titleLarge,
-                    ),
+            return SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: AppSpacing.xl,
+                  right: AppSpacing.xl,
+                  top: AppSpacing.sm,
+                  bottom:
+                      MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.xl,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Tambah Rekening / Dompet',
+                        style: Theme.of(ctx).textTheme.titleLarge,
+                      ),
                     const SizedBox(height: AppSpacing.lg),
                     TextField(
                       controller: nameCtrl,
@@ -141,7 +146,9 @@ class WalletsScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xl),
-                    ElevatedButton(
+                    PrimaryButton(
+                      label: 'Simpan Rekening',
+                      icon: Icons.check_circle_outline_rounded,
                       onPressed: () async {
                         if (nameCtrl.text.trim().isEmpty) {
                           return;
@@ -169,10 +176,10 @@ class WalletsScreen extends ConsumerWidget {
                           Navigator.of(ctx).pop(true);
                         }
                       },
-                      child: const Text('Simpan Rekening'),
                     ),
                   ],
                 ),
+              ),
               ),
             );
           },
@@ -195,8 +202,12 @@ class WalletsScreen extends ConsumerWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
       builder: (ctx) {
-        return DraggableScrollableSheet(
+        return SafeArea(
+          top: false,
+          child: DraggableScrollableSheet(
           expand: false,
           initialChildSize: 0.7,
           maxChildSize: 0.9,
@@ -320,6 +331,7 @@ class WalletsScreen extends ConsumerWidget {
               },
             );
           },
+          ),
         );
       },
     );
@@ -347,99 +359,149 @@ class WalletsScreen extends ConsumerWidget {
           icon: const Icon(Icons.add),
           label: const Text('Tambah Rekening'),
         ),
-        body: TabBarView(
-          children: [
-            walletsAsync.when(
-              loading: () => const Padding(
-                padding: AppSpacing.screenPadding,
-                child: SkeletonLoadingList(),
-              ),
-              error: (err, _) => ErrorStateView(
-                message: err.toString(),
-                onRetry: () => ref.invalidate(walletsListProvider),
-              ),
-              data: (wallets) => wallets.isEmpty
-                  ? EmptyStateView(
-                      title: 'Belum Ada Rekening',
-                      message:
-                          'Tambahkan rekening bank, kas tunai, atau e-wallet keluarga Anda.',
-                      actionLabel: 'Tambah Rekening',
-                      onAction: () => _showCreateWalletDialog(context, ref),
-                    )
-                  : ListView.separated(
+        body: SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: TabBarView(
+                children: [
+                  walletsAsync.when(
+                    loading: () => const Padding(
                       padding: AppSpacing.screenPadding,
-                      itemCount: wallets.length,
+                      child: SkeletonLoadingList(),
+                    ),
+                    error: (err, _) => ErrorStateView(
+                      message: err.toString(),
+                      onRetry: () => ref.invalidate(walletsListProvider),
+                    ),
+                    data: (wallets) => wallets.isEmpty
+                        ? EmptyStateView(
+                            title: 'Belum Ada Rekening',
+                            message:
+                                'Tambahkan rekening bank, kas tunai, atau e-wallet keluarga Anda.',
+                            actionLabel: 'Tambah Rekening',
+                            onAction: () =>
+                                _showCreateWalletDialog(context, ref),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.lg,
+                              AppSpacing.lg,
+                              AppSpacing.lg,
+                              96,
+                            ),
+                            itemCount: wallets.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: AppSpacing.sm),
+                            itemBuilder: (ctx, i) {
+                              final w = wallets[i];
+                              return WalletCard(
+                                name: w.name,
+                                typeLabel: w.typeLabel,
+                                balanceDecimal: w.cachedBalance,
+                                currencyCode: w.currencyCode,
+                                visibility: w.visibility,
+                                institutionName: w.institutionName,
+                                accountNumber: w.accountNumber,
+                                colorHex: w.color,
+                                onTap: () => _showWalletLedgerBottomSheet(
+                                  context,
+                                  ref,
+                                  w,
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  categoriesAsync.when(
+                    loading: () => const Padding(
+                      padding: AppSpacing.screenPadding,
+                      child: SkeletonLoadingList(),
+                    ),
+                    error: (err, _) => ErrorStateView(
+                      message: err.toString(),
+                      onRetry: () => ref.invalidate(categoriesListProvider),
+                    ),
+                    data: (categories) => ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.lg,
+                        AppSpacing.lg,
+                        96,
+                      ),
+                      itemCount: categories.length,
                       separatorBuilder: (_, _) =>
                           const SizedBox(height: AppSpacing.sm),
                       itemBuilder: (ctx, i) {
-                        final w = wallets[i];
-                        return WalletCard(
-                          name: w.name,
-                          typeLabel: w.typeLabel,
-                          balanceDecimal: w.cachedBalance,
-                          currencyCode: w.currencyCode,
-                          visibility: w.visibility,
-                          institutionName: w.institutionName,
-                          colorHex: w.color,
-                          onTap: () =>
-                              _showWalletLedgerBottomSheet(context, ref, w),
+                        final cat = categories[i];
+                        final isIncome = cat.type == 'income';
+                        final accent =
+                            isIncome ? AppColors.income : AppColors.expense;
+                        return Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceOf(context),
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.radiusMd),
+                            border:
+                                Border.all(color: AppColors.borderOf(context)),
+                            boxShadow: AppSpacing.subtleCardShadow(context),
+                          ),
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor:
+                                  AppColors.softTint(context, accent),
+                              child: Icon(
+                                isIncome
+                                    ? Icons.trending_up_rounded
+                                    : Icons.shopping_bag_outlined,
+                                color: accent,
+                                size: 20,
+                              ),
+                            ),
+                            title: Text(
+                              cat.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              isIncome
+                                  ? 'Kategori Pemasukan'
+                                  : 'Kategori Pengeluaran',
+                            ),
+                            trailing: cat.isSystem
+                                ? Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.softTint(
+                                        context,
+                                        AppColors.textSecondaryLight,
+                                      ),
+                                      borderRadius: BorderRadius.circular(
+                                        AppSpacing.radiusPill,
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Sistem',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  )
+                                : null,
+                          ),
                         );
                       },
                     ),
-            ),
-            categoriesAsync.when(
-              loading: () => const Padding(
-                padding: AppSpacing.screenPadding,
-                child: SkeletonLoadingList(),
-              ),
-              error: (err, _) => ErrorStateView(
-                message: err.toString(),
-                onRetry: () => ref.invalidate(categoriesListProvider),
-              ),
-              data: (categories) => ListView.separated(
-                padding: AppSpacing.screenPadding,
-                itemCount: categories.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(height: AppSpacing.xs),
-                itemBuilder: (ctx, i) {
-                  final cat = categories[i];
-                  final isIncome = cat.type == 'income';
-                  return Card(
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: isIncome
-                            ? AppColors.incomeSoft
-                            : AppColors.expenseSoft,
-                        child: Icon(
-                          isIncome
-                              ? Icons.trending_up_rounded
-                              : Icons.shopping_bag_outlined,
-                          color: isIncome
-                              ? AppColors.income
-                              : AppColors.expense,
-                          size: 20,
-                        ),
-                      ),
-                      title: Text(cat.name),
-                      subtitle: Text(
-                        isIncome
-                            ? 'Kategori Pemasukan'
-                            : 'Kategori Pengeluaran',
-                      ),
-                      trailing: cat.isSystem
-                          ? const Chip(
-                              label: Text(
-                                'Sistem',
-                                style: TextStyle(fontSize: 11),
-                              ),
-                            )
-                          : null,
-                    ),
-                  );
-                },
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
