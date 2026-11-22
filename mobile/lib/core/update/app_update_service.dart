@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -33,6 +34,8 @@ class AppVersionInfo {
 class AppUpdateService {
   static const MethodChannel _channel =
       MethodChannel('id.familyfinance.family_finance/updater');
+  static const String _githubManifestUrl =
+      'https://raw.githubusercontent.com/aryoblack/family-finance/main/deploy/app-version.json';
 
   final ApiClient apiClient;
   final Dio downloadDio;
@@ -45,11 +48,10 @@ class AppUpdateService {
   bool get isAndroidSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  Future<AppVersionInfo?> checkForUpdate() async {
+  Future<(String, int)> getInstalledVersion() async {
     if (!isAndroidSupported) {
-      return null;
+      return ('1.0.1', 2);
     }
-
     try {
       final localInfo =
           await _channel.invokeMapMethod<String, dynamic>('getAppVersion');
@@ -57,10 +59,51 @@ class AppUpdateService {
           (localInfo?['versionName'] as String?) ?? '1.0.0';
       final currentBuildNumber =
           (localInfo?['buildNumber'] as num?)?.toInt() ?? 1;
+      return (currentVersion, currentBuildNumber);
+    } catch (_) {
+      return ('1.0.0', 1);
+    }
+  }
 
+  Future<Map<String, dynamic>?> _fetchAndroidManifest() async {
+    try {
       final response = await apiClient.get('/app-version');
       final data = response['data'] as Map<String, dynamic>?;
       final android = data?['android'] as Map<String, dynamic>?;
+      if (android != null) {
+        return android;
+      }
+    } catch (_) {
+      // Fallback below if hosting WAF/endpoint blocks request
+    }
+
+    try {
+      final resp = await downloadDio.get<dynamic>(
+        _githubManifestUrl,
+        options: Options(responseType: ResponseType.plain),
+      );
+      final raw = resp.data;
+      final decoded = raw is String
+          ? jsonDecode(raw) as Map<String, dynamic>
+          : raw as Map<String, dynamic>;
+      final android = decoded['android'] as Map<String, dynamic>?;
+      if (android != null) {
+        return android;
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  Future<AppVersionInfo?> checkForUpdate() async {
+    if (!isAndroidSupported) {
+      return null;
+    }
+
+    try {
+      final (currentVersion, currentBuildNumber) = await getInstalledVersion();
+      final android = await _fetchAndroidManifest();
       if (android == null) {
         return null;
       }
@@ -74,7 +117,9 @@ class AppUpdateService {
                 currentBuildNumber,
         minSupportedBuildNumber:
             (android['min_supported_build_number'] as num?)?.toInt() ?? 1,
-        apkUrl: (android['apk_url'] as String?) ?? '',
+        apkUrl: (android['apk_url'] as String?) ??
+            (android['fallback_apk_url'] as String?) ??
+            '',
         releaseNotes: (android['release_notes'] as String?) ?? '',
       );
 
@@ -95,17 +140,30 @@ class AppUpdateService {
     }
 
     final filePath =
-        '$cacheDir/family-finance-v${info.latestVersion}-${info.latestBuildNumber}.apk';
+        '$cacheDir/omahkas-v${info.latestVersion}-${info.latestBuildNumber}.apk';
 
-    await downloadDio.download(
-      info.apkUrl,
-      filePath,
-      onReceiveProgress: (received, total) {
-        if (total > 0) {
-          onProgress((received / total).clamp(0.0, 1.0));
-        }
-      },
-    );
+    try {
+      await downloadDio.download(
+        info.apkUrl,
+        filePath,
+        onReceiveProgress: (received, total) {
+          if (total > 0) {
+            onProgress((received / total).clamp(0.0, 1.0));
+          }
+        },
+      );
+    } catch (_) {
+      // Fallback to GitHub raw APK if hosting blocks direct APK download
+      await downloadDio.download(
+        'https://github.com/aryoblack/family-finance/raw/main/deploy/downloads/family-finance-latest.apk',
+        filePath,
+        onReceiveProgress: (received, total) {
+          if (total > 0) {
+            onProgress((received / total).clamp(0.0, 1.0));
+          }
+        },
+      );
+    }
 
     final status = await _channel.invokeMethod<String>(
       'installApk',

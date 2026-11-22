@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/update/app_update_dialog.dart';
+import '../../../../core/update/app_update_service.dart';
 import '../../../../shared/widgets/section_header.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/data/repositories/auth_repository_impl.dart';
@@ -388,9 +390,92 @@ class FamilyManagementScreen extends ConsumerWidget {
                     }).toList(),
                   ),
                 ),
+                const SizedBox(height: AppSpacing.xl),
+                const SectionHeader(title: 'Aplikasi & Pembaruan'),
+                const SizedBox(height: AppSpacing.sm),
+                _AppUpdateCard(),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AppUpdateCard extends ConsumerStatefulWidget {
+  @override
+  ConsumerState<_AppUpdateCard> createState() => _AppUpdateCardState();
+}
+
+class _AppUpdateCardState extends ConsumerState<_AppUpdateCard> {
+  bool _checking = false;
+  String? _versionLabel;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    final (ver, build) =
+        await ref.read(appUpdateServiceProvider).getInstalledVersion();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _versionLabel = 'v$ver (build $build)');
+  }
+
+  Future<void> _checkNow() async {
+    setState(() => _checking = true);
+    final updateService = ref.read(appUpdateServiceProvider);
+    final updateInfo = await updateService.checkForUpdate();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _checking = false);
+
+    if (updateInfo != null) {
+      await AppUpdateDialog.show(
+        context,
+        versionInfo: updateInfo,
+        updateService: updateService,
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          updateService.isAndroidSupported
+              ? 'Aplikasi sudah menggunakan versi terbaru (${_versionLabel ?? ''}).'
+              : 'Cek update APK hanya tersedia di perangkat Android.',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        border: Border.all(color: AppColors.borderOf(context)),
+        boxShadow: AppSpacing.subtleCardShadow(context),
+      ),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: AppColors.softTint(context, primary),
+          child: Icon(Icons.system_update_rounded, color: primary, size: 20),
+        ),
+        title: const Text('Pembaruan Aplikasi'),
+        subtitle: Text('Versi terpasang: ${_versionLabel ?? 'Memuat...'}'),
+        trailing: FilledButton.tonal(
+          onPressed: _checking ? null : _checkNow,
+          child: Text(_checking ? 'Mengecek...' : 'Cek Update'),
         ),
       ),
     );
