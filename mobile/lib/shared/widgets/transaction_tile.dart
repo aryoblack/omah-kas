@@ -1,0 +1,137 @@
+import 'package:flutter/material.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_spacing.dart';
+import '../../core/utils/money_formatter.dart';
+
+class TransactionTile extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final String amountDecimal;
+  final String type; // income, expense, transfer
+  final String visibility; // shared, private
+  final String currencyCode;
+  final String? syncStatus;
+  final VoidCallback? onTap;
+
+  const TransactionTile({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.amountDecimal,
+    required this.type,
+    this.visibility = 'shared',
+    this.currencyCode = 'IDR',
+    this.syncStatus,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    final Color accent;
+    final Color softBg;
+    final IconData icon;
+    final String signPrefix;
+
+    switch (type) {
+      case 'income':
+        accent = AppColors.income;
+        softBg = AppColors.incomeSoft;
+        icon = Icons.south_west_rounded;
+        signPrefix = '+';
+        break;
+      case 'transfer':
+        accent = AppColors.transfer;
+        softBg = AppColors.transferSoft;
+        icon = Icons.swap_horiz_rounded;
+        signPrefix = '';
+        break;
+      default:
+        accent = AppColors.expense;
+        softBg = AppColors.expenseSoft;
+        icon = Icons.north_east_rounded;
+        signPrefix = '-';
+    }
+
+    final formattedAmount =
+        '$signPrefix${MoneyFormatter.formatIdr(amountDecimal, currencyCode: currencyCode)}';
+
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.md,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: softBg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: accent, size: 20),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge,
+                          ),
+                        ),
+                        if (visibility == 'private') ...[
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.lock_outline_rounded,
+                            size: 14,
+                            color: AppColors.warning,
+                          ),
+                        ],
+                        if (syncStatus == 'pending') ...[
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.cloud_upload_outlined,
+                            size: 14,
+                            color: AppColors.warning,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(
+                formattedAmount,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: accent,
+                  fontSize: 15,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

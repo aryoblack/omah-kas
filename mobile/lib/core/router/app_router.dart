@@ -1,0 +1,174 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../features/auth/presentation/providers/auth_provider.dart';
+import '../../features/auth/presentation/screens/family_onboarding_screen.dart';
+import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/auth/presentation/screens/register_screen.dart';
+import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
+import '../../features/family/presentation/screens/family_management_screen.dart';
+import '../../features/reports/presentation/screens/reports_screen.dart';
+import '../../features/transactions/presentation/screens/transaction_detail_screen.dart';
+import '../../features/transactions/presentation/screens/transaction_form_screen.dart';
+import '../../features/transactions/presentation/screens/transaction_list_screen.dart';
+import '../../features/wallets/presentation/screens/wallets_screen.dart';
+import '../../features/planning/presentation/screens/financial_planning_screen.dart';
+import '../sync/sync_conflict_screen.dart';
+
+class MainNavigationShell extends StatelessWidget {
+  final StatefulNavigationShell navigationShell;
+
+  const MainNavigationShell({
+    super.key,
+    required this.navigationShell,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: navigationShell,
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: navigationShell.currentIndex,
+        onTap: (index) {
+          navigationShell.goBranch(
+            index,
+            initialLocation: index == navigationShell.currentIndex,
+          );
+        },
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home_outlined),
+            activeIcon: Icon(Icons.home_rounded),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.receipt_long_outlined),
+            activeIcon: Icon(Icons.receipt_long_rounded),
+            label: 'Transaksi',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.add_circle_outline_rounded),
+            activeIcon: Icon(Icons.add_circle_rounded),
+            label: 'Tambah',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.bar_chart_outlined),
+            activeIcon: Icon(Icons.bar_chart_rounded),
+            label: 'Laporan',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.family_restroom_outlined),
+            activeIcon: Icon(Icons.family_restroom_rounded),
+            label: 'Keluarga',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final authState = ref.watch(authNotifierProvider);
+
+  return GoRouter(
+    initialLocation: '/home',
+    redirect: (context, state) {
+      final path = state.matchedLocation;
+      final isAuthRoute = path == '/login' || path == '/register';
+
+      if (authState.status == AuthStatus.unauthenticated ||
+          authState.status == AuthStatus.initial) {
+        return isAuthRoute ? null : '/login';
+      }
+
+      if (authState.status == AuthStatus.onboardingFamily) {
+        return path == '/onboarding-family' ? null : '/onboarding-family';
+      }
+
+      if (authState.status == AuthStatus.authenticated && isAuthRoute) {
+        return '/home';
+      }
+
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/onboarding-family',
+        builder: (context, state) => const FamilyOnboardingScreen(),
+      ),
+      GoRoute(
+        path: '/wallets',
+        builder: (context, state) => const WalletsScreen(),
+      ),
+      GoRoute(
+        path: '/sync-center',
+        builder: (context, state) => const SyncConflictResolutionScreen(),
+      ),
+      GoRoute(
+        path: '/planning',
+        builder: (context, state) => const FinancialPlanningScreen(),
+      ),
+      GoRoute(
+        path: '/transactions/:uuid',
+        builder: (context, state) => TransactionDetailScreen(
+          transactionUuid: state.pathParameters['uuid'] ?? '',
+        ),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return MainNavigationShell(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/home',
+                builder: (context, state) => const DashboardScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/transactions',
+                builder: (context, state) => const TransactionListScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/add-transaction',
+                builder: (context, state) => const TransactionFormScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/reports',
+                builder: (context, state) => const ReportsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/family',
+                builder: (context, state) => const FamilyManagementScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+});

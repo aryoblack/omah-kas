@@ -1,0 +1,174 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+import '../../../../core/database/app_database.dart';
+import '../../../../core/network/api_client.dart';
+import '../../domain/entities/transaction_entity.dart';
+
+class TransactionRepository {
+  final ApiClient apiClient;
+  final AppDatabase localDb;
+
+  const TransactionRepository({
+    required this.apiClient,
+    required this.localDb,
+  });
+
+  Future<List<TransactionEntity>> getTransactions({
+    required int familyId,
+    String? type,
+    String? search,
+  }) async {
+    try {
+      final response = await apiClient.get(
+        '/transactions',
+        queryParameters: {
+          'per_page': 50,
+          if (type != null && type.isNotEmpty) 'type': type,
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
+        },
+      );
+      final rawList = response['data'];
+      if (rawList is List) {
+        final items = <TransactionEntity>[];
+        for (final raw in rawList) {
+          if (raw is Map<String, dynamic>) {
+            await localDb.upsertTransaction(raw);
+            items.add(TransactionEntity.fromJson(raw));
+          }
+        }
+        return items;
+      }
+    } catch (_) {
+      // Offline fallback to local SQLite
+    }
+
+    final localRows = await localDb.getTransactionsByFamily(
+      familyId,
+      type: type,
+    );
+    return localRows.map(TransactionEntity.fromJson).toList();
+  }
+
+  Future<TransactionEntity> getTransactionDetail(String uuid) async {
+    final response = await apiClient.get('/transactions/$uuid');
+    final data = response['data'] as Map<String, dynamic>;
+    await localDb.upsertTransaction(data);
+    return TransactionEntity.fromJson(data);
+  }
+
+  Future<TransactionEntity> createTransaction({
+    required int familyId,
+    required String type,
+    required int walletId,
+    String? walletName,
+    int? destinationWalletId,
+    String? destinationWalletName,
+    int? categoryId,
+    String? categoryName,
+    required String amountDecimal,
+    required String transactionDate,
+    String visibility = 'shared',
+    String? description,
+    String? notes,
+  }) async {
+    final txUuid = const Uuid().v7();
+    final payload = <String, dynamic>{
+      'uuid': txUuid,
+      'type': type,
+      'visibility': visibility,
+      'wallet_id': walletId,
+      if (type == 'transfer' && destinationWalletId != null)
+        'destination_wallet_id': destinationWalletId,
+      if (type != 'transfer' && categoryId != null) 'category_id': categoryId,
+      'amount': amountDecimal,
+      'transaction_date': transactionDate,
+      if (description != null && description.trim().isNotEmpty)
+        'description': description.trim(),
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    };
+
+    // 1. Local-first save to SQLite so offline writes are immediately persisted and wallet balance is projected
+    final optimisticRecord = <String, dynamic>{
+      ...payload,
+      'family_id': familyId,
+      'wallet_name': walletName,
+      'destination_wallet_name': destinationWalletName,
+      'category_name': categoryName,
+      'sync_status': 'pending',
+      'revision': 1,
+    };
+    await localDb.upsertTransaction(optimisticRecord);
+    await localDb.applyLocalWalletBalanceDelta(
+      familyId: familyId,
+      walletId: walletId,
+      type: type,
+      amountDecimal: amountDecimal,
+      destinationWalletId: destinationWalletId,
+    );
+
+    try {
+      final endpoint =
+          type == 'transfer' ? '/transactions/transfer' : '/transactions';
+      final response = await apiClient.post(endpoint, data: payload);
+      final serverData = response['data'] as Map<String, dynamic>;
+      await localDb.upsertTransaction({
+        ...serverData,
+        'sync_status': 'synced',
+      });
+      return TransactionEntity.fromJson(serverData);
+    } catch (_) {
+      // Queue in sync_outbox when offline
+      await localDb.enqueueSyncOperation(
+        operationUuid: const Uuid().v7(),
+        familyId: familyId,
+        entityType: 'transaction',
+        entityUuid: txUuid,
+        action: 'upsert',
+        payload: payload,
+      );
+      return TransactionEntity.fromJson(optimisticRecord);
+    }
+  }
+
+  Future<TransactionEntity> updateTransaction({
+    required String uuid,
+    required int walletId,
+    int? destinationWalletId,
+    int? categoryId,
+    required String type,
+    required String amountDecimal,
+    required String visibility,
+    String? description,
+    String? notes,
+  }) async {
+    final payload = <String, dynamic>{
+      'type': type,
+      'visibility': visibility,
+      'wallet_id': walletId,
+      if (type == 'transfer' && destinationWalletId != null)
+        'destination_wallet_id': destinationWalletId,
+      if (type != 'transfer' && categoryId != null) 'category_id': categoryId,
+      'amount': amountDecimal,
+      'description': description?.trim(),
+      'notes': notes?.trim(),
+    };
+
+    final response = await apiClient.put('/transactions/$uuid', data: payload);
+    final serverData = response['data'] as Map<String, dynamic>;
+    await localDb.upsertTransaction(serverData);
+    return TransactionEntity.fromJson(serverData);
+  }
+
+  Future<void> deleteTransaction(String uuid) async {
+    await apiClient.delete('/transactions/$uuid');
+    await localDb.deleteLocalTransaction(uuid);
+  }
+}
+
+final transactionRepositoryProvider = Provider<TransactionRepository>((ref) {
+  return TransactionRepository(
+    apiClient: ref.watch(apiClientProvider),
+    localDb: ref.watch(appDatabaseProvider),
+  );
+});
