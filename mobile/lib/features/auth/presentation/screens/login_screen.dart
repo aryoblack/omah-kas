@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/security/biometric_lock_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
@@ -19,6 +20,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _canUseBiometricLogin = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkBiometricLoginAvailability();
+  }
+
+  Future<void> _checkBiometricLoginAvailability() async {
+    final bio = ref.read(biometricLockServiceProvider);
+    final available = await bio.isBiometricAvailable();
+    final hasCreds = available && await bio.hasBiometricLoginCredentials();
+    if (mounted) {
+      setState(() {
+        _canUseBiometricLogin = hasCreds;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -32,15 +51,67 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
     final success = await ref.read(authNotifierProvider.notifier).login(
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
+          email: email,
+          password: password,
         );
 
     if (!mounted) {
       return;
     }
 
+    if (success) {
+      final bio = ref.read(biometricLockServiceProvider);
+      if (await bio.isBiometricAvailable()) {
+        await bio.saveBiometricLoginCredentials(
+          email: email,
+          password: password,
+        );
+      }
+      if (!mounted) {
+        return;
+      }
+      final authState = ref.read(authNotifierProvider);
+      if (authState.status == AuthStatus.onboardingFamily) {
+        context.go('/onboarding-family');
+      } else {
+        context.go('/home');
+      }
+    }
+  }
+
+  Future<void> _loginWithBiometrics() async {
+    final bio = ref.read(biometricLockServiceProvider);
+    final creds = await bio.getBiometricLoginCredentials();
+    if (creds == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Silakan login dengan email & sandi sekali untuk mengaktifkan Login Biometrik.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    final verified = await bio.authenticate(
+      reason: 'Verifikasi sidik jari atau wajah untuk masuk ke OmahKas',
+    );
+    if (!verified || !mounted) {
+      return;
+    }
+
+    final success = await ref.read(authNotifierProvider.notifier).login(
+          email: creds.email,
+          password: creds.password,
+        );
+    if (!mounted) {
+      return;
+    }
     if (success) {
       final authState = ref.read(authNotifierProvider);
       if (authState.status == AuthStatus.onboardingFamily) {
@@ -314,6 +385,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             isLoading: authState.isLoading,
                             onPressed: authState.isLoading ? null : _submit,
                           ),
+                          if (_canUseBiometricLogin) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            OutlinedButton.icon(
+                              key: const Key('login_biometric_button'),
+                              onPressed: authState.isLoading
+                                  ? null
+                                  : _loginWithBiometrics,
+                              icon: const Icon(Icons.fingerprint_rounded),
+                              label: const Text('Masuk dengan Biometrik'),
+                            ),
+                          ],
                         ],
                       ),
                     ),

@@ -19,6 +19,7 @@ class FamilyFinanceApp extends ConsumerStatefulWidget {
 class _FamilyFinanceAppState extends ConsumerState<FamilyFinanceApp>
     with WidgetsBindingObserver {
   bool _isLocked = false;
+  bool _isAuthenticating = false;
 
   @override
   void initState() {
@@ -44,17 +45,30 @@ class _FamilyFinanceAppState extends ConsumerState<FamilyFinanceApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused &&
+        !_isAuthenticating &&
         ref.read(biometricLockEnabledProvider)) {
       if (mounted && !_isLocked) {
         setState(() => _isLocked = true);
       }
+    } else if (state == AppLifecycleState.resumed &&
+        _isLocked &&
+        !_isAuthenticating) {
+      _unlock();
     }
   }
 
   Future<void> _unlock() async {
-    final ok = await ref.read(biometricLockServiceProvider).authenticate();
-    if (ok && mounted) {
-      setState(() => _isLocked = false);
+    if (_isAuthenticating) {
+      return;
+    }
+    _isAuthenticating = true;
+    try {
+      final ok = await ref.read(biometricLockServiceProvider).authenticate();
+      if (ok && mounted) {
+        setState(() => _isLocked = false);
+      }
+    } finally {
+      _isAuthenticating = false;
     }
   }
 

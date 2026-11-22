@@ -7,6 +7,7 @@ import '../../../../core/utils/money_formatter.dart';
 import '../../../../core/utils/thousands_separator_formatter.dart';
 import '../../../../shared/widgets/budget_progress_card.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
+import '../../../../shared/widgets/searchable_select_field.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../dashboard/presentation/screens/dashboard_screen.dart';
@@ -109,17 +110,16 @@ class BudgetsScreen extends ConsumerWidget {
                     style: Theme.of(ctx).textTheme.titleLarge,
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  DropdownButtonFormField<int>(
-                    initialValue: selectedCategoryId,
-                    decoration: const InputDecoration(
-                      labelText: 'Kategori Pengeluaran',
-                      prefixIcon: Icon(Icons.category_outlined),
-                    ),
-                    items: expenseCategories
+                  SearchableSelectField<int>(
+                    value: selectedCategoryId,
+                    labelText: 'Kategori Pengeluaran',
+                    searchHint: 'Cari kategori...',
+                    prefixIcon: Icons.category_outlined,
+                    options: expenseCategories
                         .map(
-                          (c) => DropdownMenuItem<int>(
+                          (c) => SearchableSelectOption<int>(
                             value: c.id,
-                            child: Text(c.name),
+                            label: c.name,
                           ),
                         )
                         .toList(),

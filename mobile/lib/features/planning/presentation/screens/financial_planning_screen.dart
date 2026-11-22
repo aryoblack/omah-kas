@@ -6,6 +6,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/money_formatter.dart';
 import '../../../../core/utils/thousands_separator_formatter.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
+import '../../../../shared/widgets/searchable_select_field.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../wallets/presentation/screens/wallets_screen.dart';
@@ -441,14 +442,16 @@ class FinancialPlanningScreen extends ConsumerWidget {
                 ),
                 if (!isEdit && expenseCategories.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.md),
-                  DropdownButtonFormField<int>(
-                    initialValue: selectedCategoryId,
-                    decoration: const InputDecoration(labelText: 'Kategori'),
-                    items: expenseCategories
+                  SearchableSelectField<int>(
+                    value: selectedCategoryId,
+                    labelText: 'Kategori',
+                    searchHint: 'Cari kategori...',
+                    prefixIcon: Icons.category_outlined,
+                    options: expenseCategories
                         .map(
-                          (c) => DropdownMenuItem<int>(
+                          (c) => SearchableSelectOption<int>(
                             value: c.id,
-                            child: Text(c.name),
+                            label: c.name,
                           ),
                         )
                         .toList(),
@@ -629,14 +632,16 @@ class FinancialPlanningScreen extends ConsumerWidget {
                   ),
                   if (wallets.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.md),
-                    DropdownButtonFormField<int>(
-                      initialValue: selectedWalletId,
-                      decoration: const InputDecoration(labelText: 'Rekening'),
-                      items: wallets
+                    SearchableSelectField<int>(
+                      value: selectedWalletId,
+                      labelText: 'Rekening',
+                      searchHint: 'Cari rekening...',
+                      prefixIcon: Icons.account_balance_wallet_outlined,
+                      options: wallets
                           .map(
-                            (w) => DropdownMenuItem<int>(
+                            (w) => SearchableSelectOption<int>(
                               value: w.id,
-                              child: Text(w.name),
+                              label: w.name,
                             ),
                           )
                           .toList(),
@@ -646,14 +651,16 @@ class FinancialPlanningScreen extends ConsumerWidget {
                   ],
                   if (cats.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.md),
-                    DropdownButtonFormField<int>(
-                      initialValue: effCat,
-                      decoration: const InputDecoration(labelText: 'Kategori'),
-                      items: cats
+                    SearchableSelectField<int>(
+                      value: effCat,
+                      labelText: 'Kategori',
+                      searchHint: 'Cari kategori...',
+                      prefixIcon: Icons.category_outlined,
+                      options: cats
                           .map(
-                            (c) => DropdownMenuItem<int>(
+                            (c) => SearchableSelectOption<int>(
                               value: c.id,
-                              child: Text(c.name),
+                              label: c.name,
                             ),
                           )
                           .toList(),

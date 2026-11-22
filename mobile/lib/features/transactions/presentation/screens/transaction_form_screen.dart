@@ -7,6 +7,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/thousands_separator_formatter.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
+import '../../../../shared/widgets/searchable_select_field.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../dashboard/presentation/screens/dashboard_screen.dart';
 import '../../../wallets/domain/entities/wallet_entity.dart';
@@ -324,22 +325,20 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                DropdownButtonFormField<int>(
-                  initialValue: effectiveWalletId,
-                  decoration: InputDecoration(
-                    labelText: _selectedType == 'transfer'
-                        ? 'Rekening Asal (Debit)'
-                        : (_selectedType == 'income'
-                            ? 'Rekening Tujuan (Credit)'
-                            : 'Rekening Sumber (Debit)'),
-                    prefixIcon:
-                        const Icon(Icons.account_balance_wallet_outlined),
-                  ),
-                  items: wallets
+                SearchableSelectField<int>(
+                  value: effectiveWalletId,
+                  labelText: _selectedType == 'transfer'
+                      ? 'Rekening Asal (Debit)'
+                      : (_selectedType == 'income'
+                          ? 'Rekening Tujuan (Credit)'
+                          : 'Rekening Sumber (Debit)'),
+                  searchHint: 'Cari rekening...',
+                  prefixIcon: Icons.account_balance_wallet_outlined,
+                  options: wallets
                       .map(
-                        (w) => DropdownMenuItem<int>(
+                        (w) => SearchableSelectOption<int>(
                           value: w.id,
-                          child: Text('${w.name} (${w.typeLabel})'),
+                          label: '${w.name} (${w.typeLabel})',
                         ),
                       )
                       .toList(),
@@ -349,18 +348,17 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 if (_selectedType == 'transfer') ...[
-                  DropdownButtonFormField<int>(
-                    initialValue: _selectedDestinationWalletId,
-                    decoration: const InputDecoration(
-                      labelText: 'Rekening Tujuan Transfer (Credit)',
-                      prefixIcon: Icon(Icons.swap_vert_rounded),
-                    ),
-                    items: wallets
+                  SearchableSelectField<int>(
+                    value: _selectedDestinationWalletId,
+                    labelText: 'Rekening Tujuan Transfer (Credit)',
+                    searchHint: 'Cari rekening tujuan...',
+                    prefixIcon: Icons.swap_vert_rounded,
+                    options: wallets
                         .where((w) => w.id != effectiveWalletId)
                         .map(
-                          (w) => DropdownMenuItem<int>(
+                          (w) => SearchableSelectOption<int>(
                             value: w.id,
-                            child: Text('${w.name} (${w.typeLabel})'),
+                            label: '${w.name} (${w.typeLabel})',
                           ),
                         )
                         .toList(),
@@ -370,17 +368,16 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ] else ...[
-                  DropdownButtonFormField<int>(
-                    initialValue: effectiveCategoryId,
-                    decoration: const InputDecoration(
-                      labelText: 'Kategori',
-                      prefixIcon: Icon(Icons.category_outlined),
-                    ),
-                    items: filteredCategories
+                  SearchableSelectField<int>(
+                    value: effectiveCategoryId,
+                    labelText: 'Kategori',
+                    searchHint: 'Cari kategori...',
+                    prefixIcon: Icons.category_outlined,
+                    options: filteredCategories
                         .map(
-                          (c) => DropdownMenuItem<int>(
+                          (c) => SearchableSelectOption<int>(
                             value: c.id,
-                            child: Text(c.name),
+                            label: c.name,
                           ),
                         )
                         .toList(),

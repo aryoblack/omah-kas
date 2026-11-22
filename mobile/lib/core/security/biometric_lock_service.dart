@@ -5,6 +5,8 @@ import 'package:local_auth/local_auth.dart';
 
 class BiometricLockService {
   static const String _prefKey = 'omahkas_biometric_lock_enabled';
+  static const String _loginEmailKey = 'omahkas_biometric_login_email';
+  static const String _loginPasswordKey = 'omahkas_biometric_login_password';
 
   final LocalAuthentication _auth;
   final FlutterSecureStorage _storage;
@@ -52,6 +54,49 @@ class BiometricLockService {
     await _storage.write(key: _prefKey, value: enabled ? 'true' : 'false');
   }
 
+  Future<void> saveBiometricLoginCredentials({
+    required String email,
+    required String password,
+  }) async {
+    if (!isPlatformSupported) {
+      return;
+    }
+    await _storage.write(key: _loginEmailKey, value: email);
+    await _storage.write(key: _loginPasswordKey, value: password);
+  }
+
+  Future<({String email, String password})?> getBiometricLoginCredentials() async {
+    if (!isPlatformSupported) {
+      return null;
+    }
+    try {
+      final email = await _storage.read(key: _loginEmailKey);
+      final password = await _storage.read(key: _loginPasswordKey);
+      if (email == null ||
+          email.isEmpty ||
+          password == null ||
+          password.isEmpty) {
+        return null;
+      }
+      return (email: email, password: password);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> hasBiometricLoginCredentials() async {
+    final creds = await getBiometricLoginCredentials();
+    return creds != null;
+  }
+
+  Future<void> clearBiometricLoginCredentials() async {
+    if (!isPlatformSupported) {
+      return;
+    }
+    await _storage.delete(key: _loginEmailKey);
+    await _storage.delete(key: _loginPasswordKey);
+  }
+
   Future<bool> authenticate({
     String reason = 'Verifikasi identitas untuk membuka OmahKas',
   }) async {
@@ -62,6 +107,7 @@ class BiometricLockService {
       return await _auth.authenticate(
         localizedReason: reason,
         biometricOnly: false,
+        persistAcrossBackgrounding: true,
       );
     } catch (_) {
       return false;

@@ -1,10 +1,10 @@
 {
   "android": {
-    "latest_version": "1.0.2",
-    "latest_build_number": 3,
+    "latest_version": "1.0.3",
+    "latest_build_number": 4,
     "min_supported_build_number": 1,
     "apk_url": "https://finance.aryocoding.com/downloads/family-finance-latest.apk",
     "fallback_apk_url": "https://github.com/aryoblack/family-finance/raw/main/deploy/downloads/family-finance-latest.apk",
-    "release_notes": "OmahKas v1.0.2: CRUD lengkap semua modul, Riwayat Edit & Hapus (+ Pulihkan), Budget Bulanan, Export PDF/CSV, Kunci Biometrik, dan Transaksi Rutin."
+    "release_notes": "OmahKas v1.0.3: Export Laporan Excel asli (.xlsx 3 sheet), perbaikan Login & Kunci Biometrik Android, serta Live Search pada pilihan Kategori & Rekening."
   }
 }
