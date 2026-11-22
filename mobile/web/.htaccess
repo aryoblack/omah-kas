@@ -1,0 +1,24 @@
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+
+    # Preserve Authorization and X-XSRF-Token headers
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    RewriteCond %{HTTP:x-xsrf-token} .
+    RewriteRule .* - [E=HTTP_X_XSRF_TOKEN:%{HTTP:X-XSRF-Token}]
+
+    # Block direct web access to Laravel internal directories and files
+    RewriteRule ^backend/(app|bootstrap|config|database|resources|routes|storage|tests|vendor|\.env|composer\.(json|lock)|artisan) - [F,L,NC]
+
+    # Route /api/* and /sanctum/* cleanly to Laravel without /backend/public in URL
+    RewriteRule ^api(/.*)?$ backend/public/index.php [L,QSA]
+    RewriteRule ^sanctum(/.*)?$ backend/public/index.php [L,QSA]
+
+    # Route /storage/* to Laravel public storage symlink
+    RewriteRule ^storage/(.*)$ backend/public/storage/$1 [L]
+</IfModule>
