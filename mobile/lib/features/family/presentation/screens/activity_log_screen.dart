@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/utils/money_formatter.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -61,10 +62,38 @@ class ActivityLogScreen extends ConsumerWidget {
     if (map is! Map || map.isEmpty) {
       return '';
     }
-    return map.entries
-        .take(4)
-        .map((e) => '${e.key}: ${e.value}')
-        .join(' • ');
+    const moneyKeys = {
+      'amount',
+      'target_amount',
+      'principal_amount',
+      'total_amount',
+      'remaining_amount',
+      'initial_balance',
+      'new_current_amount',
+    };
+    const labelMap = {
+      'amount': 'Nominal',
+      'target_amount': 'Target',
+      'principal_amount': 'Nominal Pokok',
+      'total_amount': 'Total',
+      'remaining_amount': 'Sisa',
+      'initial_balance': 'Saldo Awal',
+      'new_current_amount': 'Terkumpul',
+      'name': 'Nama',
+      'description': 'Deskripsi',
+      'counterparty_name': 'Pihak',
+      'frequency': 'Frekuensi',
+      'status': 'Status',
+    };
+    return map.entries.take(4).map((e) {
+      final key = e.key.toString();
+      final label = labelMap[key] ?? key;
+      final rawVal = e.value?.toString() ?? '-';
+      final formattedVal = moneyKeys.contains(key)
+          ? MoneyFormatter.formatIdr(rawVal)
+          : rawVal;
+      return '$label: $formattedVal';
+    }).join(' • ');
   }
 
   @override

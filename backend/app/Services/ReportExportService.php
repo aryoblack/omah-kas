@@ -63,7 +63,7 @@ class ReportExportService
             $categoryRows[] = [
                 ['v' => (string) $cat['name'], 't' => 's', 's' => 0],
                 ['v' => (string) $cat['total_amount'], 't' => 'n', 's' => 3],
-                ['v' => (string) $cat['percentage'], 't' => 'n', 's' => 3],
+                ['v' => (string) $cat['percentage'], 't' => 'n', 's' => 5],
                 ['v' => (string) $cat['transactions_count'], 't' => 'n', 's' => 4],
             ];
         }
@@ -157,9 +157,10 @@ class ReportExportService
 
         $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            .'<numFmts count="2">'
-            .'<numFmt numFmtId="164" formatCode="#,##0.00"/>'
+            .'<numFmts count="3">'
+            .'<numFmt numFmtId="164" formatCode="&quot;Rp &quot;#,##0"/>'
             .'<numFmt numFmtId="165" formatCode="#,##0"/>'
+            .'<numFmt numFmtId="166" formatCode="0.00"/>'
             .'</numFmts>'
             .'<fonts count="3">'
             .'<font><sz val="11"/><name val="Calibri"/></font>'
@@ -173,12 +174,13 @@ class ReportExportService
             .'</fills>'
             .'<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
             .'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            .'<cellXfs count="5">'
+            .'<cellXfs count="6">'
             .'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
             .'<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
             .'<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
             .'<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
             .'<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+            .'<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
             .'</cellXfs>'
             .'</styleSheet>');
 
@@ -263,31 +265,52 @@ class ReportExportService
             array_merge($filters, ['type' => 'expense'])
         );
 
+        $currency = $family->currency_code;
+
         $lines = [
             'OMAHKAS - LAPORAN KEUANGAN KELUARGA',
-            'Keluarga: '.$family->name.' ('.$family->currency_code.')',
+            'Keluarga: '.$family->name.' ('.$currency.')',
             'Periode: '.$summary['period']['date_from'].' s/d '.$summary['period']['date_to'],
             '------------------------------------------------------------',
-            'Total Saldo Rekening : '.$family->currency_code.' '.$summary['total_balance'],
-            'Total Pemasukan      : '.$family->currency_code.' '.$summary['total_income'],
-            'Total Pengeluaran    : '.$family->currency_code.' '.$summary['total_expense'],
-            'Arus Kas Bersih      : '.$family->currency_code.' '.$summary['net_cashflow'],
-            'Transfer Internal    : '.$family->currency_code.' '.$summary['transfer_volume'],
+            'Total Saldo Rekening : '.$this->formatCurrency((string) $summary['total_balance'], $currency),
+            'Total Pemasukan      : '.$this->formatCurrency((string) $summary['total_income'], $currency),
+            'Total Pengeluaran    : '.$this->formatCurrency((string) $summary['total_expense'], $currency),
+            'Arus Kas Bersih      : '.$this->formatCurrency((string) $summary['net_cashflow'], $currency),
+            'Transfer Internal    : '.$this->formatCurrency((string) $summary['transfer_volume'], $currency),
             '------------------------------------------------------------',
             'RINCIAN PENGELUARAN PER KATEGORI:',
         ];
 
         foreach ($expenseCategories['categories'] as $cat) {
             $lines[] = sprintf(
-                '- %s: %s %s (%s%%)',
+                '- %s: %s (%s%%)',
                 $cat['name'],
-                $family->currency_code,
-                $cat['total_amount'],
+                $this->formatCurrency((string) $cat['total_amount'], $currency),
                 $cat['percentage']
             );
         }
 
         return $this->buildMinimalPdfDocument($lines);
+    }
+
+    private function formatCurrency(string $decimal, string $currencyCode = 'IDR'): string
+    {
+        $trimmed = trim($decimal);
+        $isNegative = str_starts_with($trimmed, '-');
+        $unsigned = $isNegative ? substr($trimmed, 1) : $trimmed;
+        $parts = explode('.', $unsigned, 2);
+        $majorDigits = preg_replace('/[^0-9]/', '', $parts[0]) ?: '0';
+        $majorDigits = ltrim($majorDigits, '0') ?: '0';
+
+        // Insert dot thousand separators from right to left using pure string math (no floats)
+        $rev = strrev($majorDigits);
+        $grouped = implode('.', str_split($rev, 3));
+        $formattedMajor = strrev($grouped);
+
+        $prefix = strtoupper($currencyCode) === 'IDR' ? 'Rp ' : strtoupper($currencyCode).' ';
+        $sign = $isNegative ? '-' : '';
+
+        return $sign.$prefix.$formattedMajor;
     }
 
     /**
