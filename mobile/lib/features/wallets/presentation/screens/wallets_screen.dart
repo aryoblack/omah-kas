@@ -744,108 +744,12 @@ class WalletsScreen extends ConsumerWidget {
                       message: err.toString(),
                       onRetry: () => ref.invalidate(categoriesListProvider),
                     ),
-                    data: (categories) => ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                        96,
-                      ),
-                      itemCount: categories.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: AppSpacing.sm),
-                      itemBuilder: (ctx, i) {
-                        final cat = categories[i];
-                        final isIncome = cat.type == 'income';
-                        final accent =
-                            isIncome ? AppColors.income : AppColors.expense;
-                        return Container(
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceOf(context),
-                            borderRadius:
-                                BorderRadius.circular(AppSpacing.radiusMd),
-                            border:
-                                Border.all(color: AppColors.borderOf(context)),
-                            boxShadow: AppSpacing.subtleCardShadow(context),
-                          ),
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor:
-                                  AppColors.softTint(context, accent),
-                              child: Icon(
-                                isIncome
-                                    ? Icons.trending_up_rounded
-                                    : Icons.shopping_bag_outlined,
-                                color: accent,
-                                size: 20,
-                              ),
-                            ),
-                            title: Text(
-                              cat.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              isIncome
-                                  ? 'Kategori Pemasukan'
-                                  : 'Kategori Pengeluaran',
-                            ),
-                            trailing: cat.isSystem
-                                ? Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.softTint(
-                                        context,
-                                        AppColors.textSecondaryLight,
-                                      ),
-                                      borderRadius: BorderRadius.circular(
-                                        AppSpacing.radiusPill,
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'Sistem',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  )
-                                : Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                        tooltip: 'Edit Kategori',
-                                        icon: const Icon(
-                                          Icons.edit_outlined,
-                                          size: 18,
-                                        ),
-                                        onPressed: () => _showEditCategoryDialog(
-                                          context,
-                                          ref,
-                                          cat,
-                                        ),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Hapus Kategori',
-                                        icon: const Icon(
-                                          Icons.delete_outline_rounded,
-                                          size: 18,
-                                          color: AppColors.expense,
-                                        ),
-                                        onPressed: () => _confirmDeleteCategory(
-                                          context,
-                                          ref,
-                                          cat,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                          ),
-                        );
-                      },
+                    data: (categories) => _CategoryListTab(
+                      categories: categories,
+                      onEdit: (cat) =>
+                          _showEditCategoryDialog(context, ref, cat),
+                      onDelete: (cat) =>
+                          _confirmDeleteCategory(context, ref, cat),
                     ),
                   ),
                 ],
@@ -854,6 +758,207 @@ class WalletsScreen extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CategoryListTab extends StatefulWidget {
+  final List<CategoryEntity> categories;
+  final void Function(CategoryEntity cat) onEdit;
+  final void Function(CategoryEntity cat) onDelete;
+
+  const _CategoryListTab({
+    required this.categories,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  State<_CategoryListTab> createState() => _CategoryListTabState();
+}
+
+class _CategoryListTabState extends State<_CategoryListTab> {
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+  String _typeFilter = 'all';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = _query.trim().toLowerCase();
+    final filtered = widget.categories.where((cat) {
+      if (_typeFilter != 'all' && cat.type != _typeFilter) {
+        return false;
+      }
+      if (trimmed.isNotEmpty && !cat.name.toLowerCase().contains(trimmed)) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xs,
+          ),
+          child: TextField(
+            controller: _searchCtrl,
+            decoration: InputDecoration(
+              hintText: 'Cari kategori...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _query.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear_rounded),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() => _query = '');
+                      },
+                    )
+                  : null,
+            ),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              AppFilterChip(
+                label: 'Semua (${widget.categories.length})',
+                selected: _typeFilter == 'all',
+                onSelected: () => setState(() => _typeFilter = 'all'),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              AppFilterChip(
+                label: 'Pengeluaran',
+                selected: _typeFilter == 'expense',
+                onSelected: () => setState(() => _typeFilter = 'expense'),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              AppFilterChip(
+                label: 'Pemasukan',
+                selected: _typeFilter == 'income',
+                onSelected: () => setState(() => _typeFilter = 'income'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? const EmptyStateView(
+                  title: 'Kategori Tidak Ditemukan',
+                  message:
+                      'Coba ubah kata kunci pencarian atau filter jenis kategori.',
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    96,
+                  ),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpacing.sm),
+                  itemBuilder: (ctx, i) {
+                    final cat = filtered[i];
+                    final isIncome = cat.type == 'income';
+                    final accent =
+                        isIncome ? AppColors.income : AppColors.expense;
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceOf(context),
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusMd),
+                        border:
+                            Border.all(color: AppColors.borderOf(context)),
+                        boxShadow: AppSpacing.subtleCardShadow(context),
+                      ),
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: AppColors.softTint(context, accent),
+                          child: Icon(
+                            isIncome
+                                ? Icons.trending_up_rounded
+                                : Icons.shopping_bag_outlined,
+                            color: accent,
+                            size: 20,
+                          ),
+                        ),
+                        title: Text(
+                          cat.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          isIncome
+                              ? 'Kategori Pemasukan'
+                              : 'Kategori Pengeluaran',
+                        ),
+                        trailing: cat.isSystem
+                            ? Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.softTint(
+                                    context,
+                                    AppColors.textSecondaryLight,
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                    AppSpacing.radiusPill,
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Sistem',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              )
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Edit Kategori',
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 18,
+                                    ),
+                                    onPressed: () => widget.onEdit(cat),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Hapus Kategori',
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 18,
+                                      color: AppColors.expense,
+                                    ),
+                                    onPressed: () => widget.onDelete(cat),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 }
