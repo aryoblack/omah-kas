@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/update/app_update_dialog.dart';
 import '../../../../core/update/app_update_service.dart';
+import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../../shared/widgets/section_header.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/data/repositories/auth_repository_impl.dart';
@@ -158,6 +159,18 @@ class FamilyManagementScreen extends ConsumerWidget {
             tooltip: 'Keluar Akun',
             icon: const Icon(Icons.logout_rounded),
             onPressed: () async {
+              final confirmed = await ConfirmationDialog.show(
+                context,
+                title: 'Keluar dari OmahKas?',
+                message:
+                    'Anda akan keluar dari akun ini. Pastikan transaksi offline sudah tersinkron.',
+                confirmLabel: 'Keluar',
+                cancelLabel: 'Batal',
+                isDestructive: true,
+              );
+              if (!confirmed || !context.mounted) {
+                return;
+              }
               await ref.read(authNotifierProvider.notifier).logout();
               if (context.mounted) {
                 context.go('/login');

@@ -66,6 +66,17 @@ class _FamilyOnboardingScreenState
             tooltip: 'Keluar',
             icon: const Icon(Icons.logout_rounded),
             onPressed: () async {
+              final confirmed = await ConfirmationDialog.show(
+                context,
+                title: 'Keluar dari OmahKas?',
+                message: 'Apakah Anda yakin ingin keluar dari akun ini?',
+                confirmLabel: 'Keluar',
+                cancelLabel: 'Batal',
+                isDestructive: true,
+              );
+              if (!confirmed || !context.mounted) {
+                return;
+              }
               await ref.read(authNotifierProvider.notifier).logout();
               if (context.mounted) {
                 context.go('/login');

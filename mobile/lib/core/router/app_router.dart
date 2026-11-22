@@ -41,12 +41,25 @@ class MainNavigationShell extends StatelessWidget {
   }
 }
 
+class _AuthRouterRefreshNotifier extends ChangeNotifier {
+  _AuthRouterRefreshNotifier(Ref ref) {
+    ref.listen<AuthState>(authNotifierProvider, (previous, next) {
+      if (previous?.status != next.status) {
+        notifyListeners();
+      }
+    });
+  }
+}
+
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authNotifierProvider);
+  final refreshNotifier = _AuthRouterRefreshNotifier(ref);
+  ref.onDispose(refreshNotifier.dispose);
 
   return GoRouter(
     initialLocation: '/home',
+    refreshListenable: refreshNotifier,
     redirect: (context, state) {
+      final authState = ref.read(authNotifierProvider);
       final path = state.matchedLocation;
       final isAuthRoute = path == '/login' || path == '/register';
 
