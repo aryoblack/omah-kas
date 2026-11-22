@@ -20,22 +20,56 @@ final budgetsListProvider =
     return const [];
   }
   final now = DateTime.now();
-  final resp = await ref.watch(apiClientProvider).get(
+  final api = ref.watch(apiClientProvider);
+  final resp = await api.get(
     '/budgets',
     queryParameters: {
-      'year': now.year,
-      'month': now.month,
+      'period_year': now.year,
+      'period_month': now.month,
     },
   );
   final raw = resp['data'];
-  if (raw is List) {
-    return raw.whereType<Map<String, dynamic>>().toList();
+  final list = raw is List
+      ? raw.whereType<Map<String, dynamic>>().toList()
+      : (raw is Map && raw['data'] is List)
+          ? (raw['data'] as List).whereType<Map<String, dynamic>>().toList()
+          : const <Map<String, dynamic>>[];
+
+  final enriched = <Map<String, dynamic>>[];
+  for (final budget in list) {
+    final id = (budget['uuid'] ?? budget['id'] ?? '').toString();
+    if (id.isEmpty) {
+      enriched.add(budget);
+      continue;
+    }
+    try {
+      final progResp = await api.get('/budgets/$id/progress');
+      final progData = progResp['data'];
+      if (progData is Map<String, dynamic>) {
+        enriched.add({
+          ...budget,
+          'progress': progData,
+        });
+      } else {
+        enriched.add(budget);
+      }
+    } catch (_) {
+      enriched.add(budget);
+    }
   }
-  return const [];
+  return enriched;
 });
 
 class BudgetsScreen extends ConsumerWidget {
   const BudgetsScreen({super.key});
+
+  String _formatMinorUnitsToDecimal(int minorUnits) {
+    final isNeg = minorUnits < 0;
+    final absVal = minorUnits.abs();
+    final whole = absVal ~/ 100;
+    final frac = (absVal % 100).toString().padLeft(2, '0');
+    return '${isNeg ? '-' : ''}$whole.$frac';
+  }
 
   Future<void> _copyPreviousMonth(BuildContext context, WidgetRef ref) async {
     final now = DateTime.now();
@@ -61,7 +95,7 @@ class BudgetsScreen extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.toString()),
+            content: Text('Gagal menyalin anggaran: $e'),
             backgroundColor: AppColors.expense,
           ),
         );
@@ -69,23 +103,60 @@ class BudgetsScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _showCreateBudgetModal(
+  Future<void> _showBudgetFormModal(
     BuildContext context,
-    WidgetRef ref,
-  ) async {
-    final categories = await ref.read(categoriesListProvider.future);
+    WidgetRef ref, {
+    Map<String, dynamic>? existingBudget,
+    int? editCategoryId,
+    String? editAmountDecimal,
+  }) async {
+    List<dynamic> categories;
+    try {
+      categories = await ref.read(categoriesListProvider.future);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal memuat kategori: $e'),
+            backgroundColor: AppColors.expense,
+          ),
+        );
+      }
+      return;
+    }
+
     final expenseCategories =
         categories.where((c) => c.type == 'expense').toList();
     if (!context.mounted) {
       return;
     }
+    if (expenseCategories.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Belum ada kategori pengeluaran. Tambah kategori dulu.'),
+          backgroundColor: AppColors.expense,
+        ),
+      );
+      return;
+    }
 
-    final amountCtrl = TextEditingController();
+    final existingList = ref.read(budgetsListProvider).value ?? const [];
+    final targetBudget =
+        existingBudget ?? (existingList.isNotEmpty ? existingList.first : null);
+
+    final rawInit = (editAmountDecimal ?? '').split('.').first;
+    final amountCtrl = TextEditingController(
+      text: rawInit.isEmpty
+          ? ''
+          : ThousandsSeparatorInputFormatter.formatDigits(rawInit),
+    );
     int? selectedCategoryId =
-        expenseCategories.isNotEmpty ? expenseCategories.first.id : null;
+        editCategoryId ?? (expenseCategories.first.id as int);
     final now = DateTime.now();
+    bool isSubmitting = false;
+    String? errorMsg;
 
-    final created = await showModalBottomSheet<bool>(
+    final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -106,10 +177,31 @@ class BudgetsScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Buat Anggaran Bulan ${now.month}/${now.year}',
+                    editCategoryId != null
+                        ? 'Edit Batas Anggaran Kategori'
+                        : (targetBudget != null
+                            ? 'Tambah Kategori ke Anggaran ${now.month}/${now.year}'
+                            : 'Buat Anggaran Bulan ${now.month}/${now.year}'),
                     style: Theme.of(ctx).textTheme.titleLarge,
                   ),
                   const SizedBox(height: AppSpacing.lg),
+                  if (errorMsg != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: AppColors.softTint(ctx, AppColors.expense),
+                        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                      ),
+                      child: Text(
+                        errorMsg!,
+                        style: const TextStyle(
+                          color: AppColors.expense,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   SearchableSelectField<int>(
                     value: selectedCategoryId,
                     labelText: 'Kategori Pengeluaran',
@@ -118,8 +210,8 @@ class BudgetsScreen extends ConsumerWidget {
                     options: expenseCategories
                         .map(
                           (c) => SearchableSelectOption<int>(
-                            value: c.id,
-                            label: c.name,
+                            value: c.id as int,
+                            label: c.name.toString(),
                           ),
                         )
                         .toList(),
@@ -142,33 +234,117 @@ class BudgetsScreen extends ConsumerWidget {
                   PrimaryButton(
                     label: 'Simpan Anggaran',
                     icon: Icons.check_circle_outline_rounded,
-                    onPressed: () async {
-                      final raw =
-                          amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
-                      if (selectedCategoryId == null ||
-                          raw.isEmpty ||
-                          int.parse(raw) <= 0) {
-                        return;
-                      }
-                      await ref.read(apiClientProvider).post(
-                        '/budgets',
-                        data: {
-                          'period_year': now.year,
-                          'period_month': now.month,
-                          'name': 'Anggaran ${now.month}/${now.year}',
-                          'items': [
-                            {
-                              'category_id': selectedCategoryId,
-                              'allocated_amount': '$raw.00',
-                              'alert_threshold_percent': 80,
-                            },
-                          ],
-                        },
-                      );
-                      if (ctx.mounted) {
-                        Navigator.of(ctx).pop(true);
-                      }
-                    },
+                    isLoading: isSubmitting,
+                    onPressed: isSubmitting
+                        ? null
+                        : () async {
+                            final raw = amountCtrl.text
+                                .replaceAll(RegExp(r'[^0-9]'), '');
+                            final parsedAmount = int.tryParse(raw) ?? 0;
+                            if (selectedCategoryId == null) {
+                              setModalState(
+                                () => errorMsg = 'Silakan pilih kategori.',
+                              );
+                              return;
+                            }
+                            if (parsedAmount <= 0) {
+                              setModalState(
+                                () => errorMsg =
+                                    'Batas anggaran harus lebih besar dari Rp 0.',
+                              );
+                              return;
+                            }
+
+                            setModalState(() {
+                              isSubmitting = true;
+                              errorMsg = null;
+                            });
+
+                            try {
+                              final newAmountDecimal = '$parsedAmount.00';
+
+                              if (targetBudget != null) {
+                                final budgetId = (targetBudget['uuid'] ??
+                                        targetBudget['id'] ??
+                                        '')
+                                    .toString();
+                                final existingDetails =
+                                    (targetBudget['details'] is List)
+                                        ? (targetBudget['details'] as List)
+                                            .whereType<Map<String, dynamic>>()
+                                            .toList()
+                                        : const <Map<String, dynamic>>[];
+
+                                final mergedByCat =
+                                    <int, Map<String, dynamic>>{};
+                                for (final d in existingDetails) {
+                                  final cid =
+                                      (d['category_id'] as num?)?.toInt();
+                                  if (cid != null) {
+                                    mergedByCat[cid] = {
+                                      'category_id': cid,
+                                      'amount': (d['amount'] ?? '0.00')
+                                          .toString(),
+                                      'alert_threshold_percent':
+                                          (d['alert_threshold_percent'] as num?)
+                                                  ?.toInt() ??
+                                              80,
+                                    };
+                                  }
+                                }
+                                mergedByCat[selectedCategoryId!] = {
+                                  'category_id': selectedCategoryId,
+                                  'amount': newAmountDecimal,
+                                  'alert_threshold_percent': 80,
+                                };
+
+                                int totalMinor = 0;
+                                for (final item in mergedByCat.values) {
+                                  totalMinor += MoneyFormatter.parseToMinorUnits(
+                                    item['amount'].toString(),
+                                  );
+                                }
+
+                                await ref.read(apiClientProvider).put(
+                                  '/budgets/$budgetId',
+                                  data: {
+                                    'name': (targetBudget['name'] ??
+                                            'Anggaran ${now.month}/${now.year}')
+                                        .toString(),
+                                    'total_amount':
+                                        _formatMinorUnitsToDecimal(totalMinor),
+                                    'details': mergedByCat.values.toList(),
+                                  },
+                                );
+                              } else {
+                                await ref.read(apiClientProvider).post(
+                                  '/budgets',
+                                  data: {
+                                    'period_year': now.year,
+                                    'period_month': now.month,
+                                    'name': 'Anggaran ${now.month}/${now.year}',
+                                    'total_amount': newAmountDecimal,
+                                    'details': [
+                                      {
+                                        'category_id': selectedCategoryId,
+                                        'amount': newAmountDecimal,
+                                        'alert_threshold_percent': 80,
+                                      },
+                                    ],
+                                  },
+                                );
+                              }
+
+                              if (ctx.mounted) {
+                                Navigator.of(ctx).pop(true);
+                              }
+                            } catch (e) {
+                              setModalState(() {
+                                isSubmitting = false;
+                                errorMsg = e.toString();
+                              });
+                            }
+                          },
                   ),
                 ],
               ),
@@ -178,9 +354,58 @@ class BudgetsScreen extends ConsumerWidget {
       ),
     );
 
-    if (created == true) {
+    if (saved == true) {
       ref.invalidate(budgetsListProvider);
       ref.invalidate(dashboardSummaryProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Anggaran berhasil disimpan.'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteBudget(
+    BuildContext context,
+    WidgetRef ref,
+    String budgetId,
+    String budgetName,
+  ) async {
+    final confirmed = await ConfirmationDialog.show(
+      context,
+      title: 'Hapus Anggaran?',
+      message: 'Anggaran "$budgetName" akan dihapus.',
+      confirmLabel: 'Hapus',
+      cancelLabel: 'Batal',
+      isDestructive: true,
+    );
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await ref.read(apiClientProvider).delete('/budgets/$budgetId');
+      ref.invalidate(budgetsListProvider);
+      ref.invalidate(dashboardSummaryProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Anggaran berhasil dihapus.'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menghapus anggaran: $e'),
+            backgroundColor: AppColors.expense,
+          ),
+        );
+      }
     }
   }
 
@@ -202,7 +427,7 @@ class BudgetsScreen extends ConsumerWidget {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showCreateBudgetModal(context, ref),
+        onPressed: () => _showBudgetFormModal(context, ref),
         icon: const Icon(Icons.add_rounded),
         label: const Text('Tambah Anggaran'),
       ),
@@ -233,7 +458,7 @@ class BudgetsScreen extends ConsumerWidget {
                           'Buat anggaran per kategori untuk mengontrol pengeluaran keluarga atau salin dari bulan lalu.',
                       icon: Icons.pie_chart_outline_rounded,
                       actionLabel: 'Buat Anggaran',
-                      onAction: () => _showCreateBudgetModal(context, ref),
+                      onAction: () => _showBudgetFormModal(context, ref),
                     );
                   }
 
@@ -249,27 +474,38 @@ class BudgetsScreen extends ConsumerWidget {
                         const SizedBox(height: AppSpacing.md),
                     itemBuilder: (ctx, i) {
                       final b = budgets[i];
-                      final allocated =
-                          (b['total_allocated_amount'] ?? b['budgeted_amount'] ?? '0.00')
-                              .toString();
+                      final progress =
+                          b['progress'] as Map<String, dynamic>?;
+
+                      final allocated = (progress?['total_budgeted_amount'] ??
+                              b['total_amount'] ??
+                              '0.00')
+                          .toString();
                       final spent =
-                          (b['total_spent_amount'] ?? b['spent_amount'] ?? '0.00')
+                          (progress?['total_actual_spent'] ?? '0.00')
                               .toString();
                       final remaining =
-                          (b['total_remaining_amount'] ?? b['remaining_amount'] ?? '0.00')
+                          (progress?['total_remaining_amount'] ?? allocated)
                               .toString();
                       final util = double.tryParse(
-                            (b['utilization_percent'] ?? '0').toString(),
+                            (progress?['overall_utilization_percent'] ?? '0')
+                                .toString(),
                           ) ??
                           0.0;
-                      final items = (b['items'] is List)
-                          ? (b['items'] as List)
+
+                      final categoryItems = (progress?['categories'] is List)
+                          ? (progress!['categories'] as List)
                               .whereType<Map<String, dynamic>>()
                               .toList()
-                          : const <Map<String, dynamic>>[];
+                          : (b['details'] is List)
+                              ? (b['details'] as List)
+                                  .whereType<Map<String, dynamic>>()
+                                  .toList()
+                              : const <Map<String, dynamic>>[];
 
                       final budgetId = (b['uuid'] ?? b['id'] ?? '').toString();
-                      final budgetName = (b['name'] ?? 'Anggaran Bulanan').toString();
+                      final budgetName =
+                          (b['name'] ?? 'Anggaran Bulanan').toString();
 
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -292,26 +528,12 @@ class BudgetsScreen extends ConsumerWidget {
                                   size: 20,
                                   color: AppColors.expense,
                                 ),
-                                onPressed: () async {
-                                  final confirmed =
-                                      await ConfirmationDialog.show(
-                                    context,
-                                    title: 'Hapus Anggaran?',
-                                    message:
-                                        'Anggaran "$budgetName" akan dihapus.',
-                                    confirmLabel: 'Hapus',
-                                    cancelLabel: 'Batal',
-                                    isDestructive: true,
-                                  );
-                                  if (!confirmed) {
-                                    return;
-                                  }
-                                  await ref
-                                      .read(apiClientProvider)
-                                      .delete('/budgets/$budgetId');
-                                  ref.invalidate(budgetsListProvider);
-                                  ref.invalidate(dashboardSummaryProvider);
-                                },
+                                onPressed: () => _deleteBudget(
+                                  context,
+                                  ref,
+                                  budgetId,
+                                  budgetName,
+                                ),
                               ),
                             ],
                           ),
@@ -322,19 +544,21 @@ class BudgetsScreen extends ConsumerWidget {
                             utilizationPercent: util,
                             currencyCode: currency,
                           ),
-                          if (items.isNotEmpty) ...[
+                          if (categoryItems.isNotEmpty) ...[
                             const SizedBox(height: AppSpacing.sm),
-                            ...items.map((item) {
-                              final catName =
-                                  (item['category_name'] ??
-                                          (item['category'] as Map?)?['name'] ??
-                                          'Kategori')
-                                      .toString();
+                            ...categoryItems.map((item) {
+                              final catId =
+                                  (item['category_id'] as num?)?.toInt();
+                              final catName = (item['category_name'] ??
+                                      (item['category'] as Map?)?['name'] ??
+                                      'Kategori')
+                                  .toString();
                               final itemSpent =
-                                  (item['spent_amount'] ?? '0.00').toString();
-                              final itemLimit =
-                                  (item['allocated_amount'] ?? '0.00')
-                                      .toString();
+                                  (item['actual_spent'] ?? '0.00').toString();
+                              final itemLimit = (item['budgeted_amount'] ??
+                                      item['amount'] ??
+                                      '0.00')
+                                  .toString();
                               return Container(
                                 margin: const EdgeInsets.only(
                                   bottom: AppSpacing.xs,
@@ -351,11 +575,22 @@ class BudgetsScreen extends ConsumerWidget {
                                 child: ListTile(
                                   dense: true,
                                   title: Text(catName),
-                                  trailing: Text(
-                                    '${MoneyFormatter.formatIdr(itemSpent, currencyCode: currency)} / ${MoneyFormatter.formatIdr(itemLimit, currencyCode: currency)}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 12.5,
+                                  subtitle: Text(
+                                    'Terpakai ${MoneyFormatter.formatIdr(itemSpent, currencyCode: currency)} / ${MoneyFormatter.formatIdr(itemLimit, currencyCode: currency)}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  trailing: IconButton(
+                                    tooltip: 'Edit Batas Kategori',
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 18,
+                                    ),
+                                    onPressed: () => _showBudgetFormModal(
+                                      context,
+                                      ref,
+                                      existingBudget: b,
+                                      editCategoryId: catId,
+                                      editAmountDecimal: itemLimit,
                                     ),
                                   ),
                                 ),

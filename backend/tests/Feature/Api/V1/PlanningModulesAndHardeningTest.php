@@ -237,5 +237,20 @@ class PlanningModulesAndHardeningTest extends TestCase
             ->assertJsonPath('data.recurring.next_run_date', '2026-12-22');
 
         $this->assertSame('2650000.00', Wallet::findOrFail($wallet['id'])->cached_balance);
+
+        // 3. Update & Delete Recurring Transaction
+        $this->actingAs($owner, 'sanctum')
+            ->putJson("/api/v1/recurring-transactions/{$recurringId}", [
+                'description' => 'Langganan Internet Fiber',
+                'amount' => '400000.00',
+                'frequency' => 'monthly',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.description', 'Langganan Internet Fiber')
+            ->assertJsonPath('data.amount', '400000.00');
+
+        $this->actingAs($owner, 'sanctum')
+            ->deleteJson("/api/v1/recurring-transactions/{$recurringId}")
+            ->assertOk();
     }
 }

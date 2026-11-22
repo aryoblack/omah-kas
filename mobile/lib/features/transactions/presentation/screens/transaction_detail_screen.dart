@@ -59,14 +59,31 @@ class TransactionDetailScreen extends ConsumerWidget {
     );
 
     if (confirmed == true) {
-      await ref
-          .read(transactionRepositoryProvider)
-          .deleteTransaction(tx.uuid);
-      ref.invalidate(transactionsListProvider);
-      ref.invalidate(dashboardSummaryProvider);
-      ref.invalidate(walletsListProvider);
-      if (context.mounted) {
-        context.pop();
+      try {
+        await ref
+            .read(transactionRepositoryProvider)
+            .deleteTransaction(tx.uuid);
+        ref.invalidate(transactionsListProvider);
+        ref.invalidate(dashboardSummaryProvider);
+        ref.invalidate(walletsListProvider);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Transaksi berhasil dihapus & reversal dicatat.'),
+              backgroundColor: AppColors.primary,
+            ),
+          );
+          context.pop();
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Gagal menghapus transaksi: $e'),
+              backgroundColor: AppColors.expense,
+            ),
+          );
+        }
       }
     }
   }
@@ -139,23 +156,40 @@ class TransactionDetailScreen extends ConsumerWidget {
                     final rawDigits =
                         amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
                     if (rawDigits.isEmpty || int.parse(rawDigits) <= 0) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        const SnackBar(
+                          content: Text('Nominal harus lebih besar dari Rp 0.'),
+                          backgroundColor: AppColors.expense,
+                        ),
+                      );
                       return;
                     }
-                    await ref
-                        .read(transactionRepositoryProvider)
-                        .updateTransaction(
-                          uuid: tx.uuid,
-                          walletId: tx.walletId,
-                          destinationWalletId: tx.destinationWalletId,
-                          categoryId: tx.categoryId,
-                          type: tx.type,
-                          amountDecimal: '$rawDigits.00',
-                          visibility: tx.visibility,
-                          description: descCtrl.text.trim(),
-                          notes: notesCtrl.text.trim(),
+                    try {
+                      await ref
+                          .read(transactionRepositoryProvider)
+                          .updateTransaction(
+                            uuid: tx.uuid,
+                            walletId: tx.walletId,
+                            destinationWalletId: tx.destinationWalletId,
+                            categoryId: tx.categoryId,
+                            type: tx.type,
+                            amountDecimal: '$rawDigits.00',
+                            visibility: tx.visibility,
+                            description: descCtrl.text.trim(),
+                            notes: notesCtrl.text.trim(),
+                          );
+                      if (ctx.mounted) {
+                        Navigator.of(ctx).pop(true);
+                      }
+                    } catch (e) {
+                      if (ctx.mounted) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          SnackBar(
+                            content: Text('Gagal menyimpan perubahan: $e'),
+                            backgroundColor: AppColors.expense,
+                          ),
                         );
-                    if (ctx.mounted) {
-                      Navigator.of(ctx).pop(true);
+                      }
                     }
                   },
                 ),
@@ -187,18 +221,29 @@ class TransactionDetailScreen extends ConsumerWidget {
     if (picked == null) {
       return;
     }
-    await ref.read(transactionRepositoryProvider).uploadAttachment(
-          transactionUuid: tx.uuid,
-          filePath: picked.path,
+    try {
+      await ref.read(transactionRepositoryProvider).uploadAttachment(
+            transactionUuid: tx.uuid,
+            filePath: picked.path,
+          );
+      ref.invalidate(transactionDetailProvider(tx.uuid));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Foto struk berhasil diunggah.'),
+            backgroundColor: AppColors.primary,
+          ),
         );
-    ref.invalidate(transactionDetailProvider(tx.uuid));
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Foto struk berhasil diunggah.'),
-          backgroundColor: AppColors.primary,
-        ),
-      );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal mengunggah struk: $e'),
+            backgroundColor: AppColors.expense,
+          ),
+        );
+      }
     }
   }
 

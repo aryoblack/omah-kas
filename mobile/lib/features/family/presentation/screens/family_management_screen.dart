@@ -171,12 +171,23 @@ class FamilyManagementScreen extends ConsumerWidget {
               if (ctrl.text.trim().isEmpty) {
                 return;
               }
-              await ref.read(apiClientProvider).put(
-                '/families/$familyId',
-                data: {'name': ctrl.text.trim()},
-              );
-              if (ctx.mounted) {
-                Navigator.of(ctx).pop(true);
+              try {
+                await ref.read(apiClientProvider).put(
+                  '/families/$familyId',
+                  data: {'name': ctrl.text.trim()},
+                );
+                if (ctx.mounted) {
+                  Navigator.of(ctx).pop(true);
+                }
+              } catch (e) {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(
+                      content: Text('Gagal memperbarui nama keluarga: $e'),
+                      backgroundColor: AppColors.expense,
+                    ),
+                  );
+                }
               }
             },
             child: const Text('Simpan'),
@@ -244,11 +255,30 @@ class FamilyManagementScreen extends ConsumerWidget {
     );
 
     if (action == 'save') {
-      await ref.read(apiClientProvider).put(
-        '/families/$familyId/members/$memberId',
-        data: {'role_slug': selectedRole},
-      );
-      ref.invalidate(familyMembersProvider);
+      try {
+        await ref.read(apiClientProvider).put(
+          '/families/$familyId/members/$memberId',
+          data: {'role': selectedRole},
+        );
+        ref.invalidate(familyMembersProvider);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Peran anggota berhasil diperbarui.'),
+              backgroundColor: AppColors.primary,
+            ),
+          );
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Gagal memperbarui peran anggota: $e'),
+              backgroundColor: AppColors.expense,
+            ),
+          );
+        }
+      }
     } else if (action == 'remove' && context.mounted) {
       final confirmed = await ConfirmationDialog.show(
         context,
@@ -259,10 +289,29 @@ class FamilyManagementScreen extends ConsumerWidget {
         isDestructive: true,
       );
       if (confirmed) {
-        await ref
-            .read(apiClientProvider)
-            .delete('/families/$familyId/members/$memberId');
-        ref.invalidate(familyMembersProvider);
+        try {
+          await ref
+              .read(apiClientProvider)
+              .delete('/families/$familyId/members/$memberId');
+          ref.invalidate(familyMembersProvider);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Anggota berhasil dikeluarkan.'),
+                backgroundColor: AppColors.primary,
+              ),
+            );
+          }
+        } catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Gagal mengeluarkan anggota: $e'),
+                backgroundColor: AppColors.expense,
+              ),
+            );
+          }
+        }
       }
     }
   }
@@ -294,12 +343,23 @@ class FamilyManagementScreen extends ConsumerWidget {
               if (nameCtrl.text.trim().isEmpty) {
                 return;
               }
-              await ref.read(apiClientProvider).put(
-                '/auth/profile',
-                data: {'name': nameCtrl.text.trim()},
-              );
-              if (ctx.mounted) {
-                Navigator.of(ctx).pop(true);
+              try {
+                await ref.read(apiClientProvider).put(
+                  '/auth/profile',
+                  data: {'name': nameCtrl.text.trim()},
+                );
+                if (ctx.mounted) {
+                  Navigator.of(ctx).pop(true);
+                }
+              } catch (e) {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(
+                      content: Text('Gagal memperbarui profil: $e'),
+                      backgroundColor: AppColors.expense,
+                    ),
+                  );
+                }
               }
             },
             child: const Text('Simpan'),

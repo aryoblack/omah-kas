@@ -150,6 +150,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
             Route::get('/recurring-transactions', [BillAndRecurringController::class, 'indexRecurring'])->name('recurring.index');
             Route::post('/recurring-transactions', [BillAndRecurringController::class, 'storeRecurring'])->name('recurring.store');
+            Route::put('/recurring-transactions/{recurringId}', [BillAndRecurringController::class, 'updateRecurring'])->name('recurring.update');
+            Route::delete('/recurring-transactions/{recurringId}', [BillAndRecurringController::class, 'destroyRecurring'])->name('recurring.destroy');
             Route::post('/recurring-transactions/{recurringId}/run', [BillAndRecurringController::class, 'runRecurring'])->name('recurring.run');
             Route::get('/families/{family}/recurring-transactions', [BillAndRecurringController::class, 'indexRecurring'])->name('families.recurring.index');
             Route::post('/families/{family}/recurring-transactions', [BillAndRecurringController::class, 'storeRecurring'])->name('families.recurring.store');

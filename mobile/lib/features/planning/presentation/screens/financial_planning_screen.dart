@@ -87,29 +87,46 @@ class FinancialPlanningScreen extends ConsumerWidget {
             onPressed: () async {
               final raw = targetCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
               if (nameCtrl.text.trim().isEmpty || raw.isEmpty) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(
+                    content: Text('Nama target dan nominal wajib diisi.'),
+                    backgroundColor: AppColors.expense,
+                  ),
+                );
                 return;
               }
-              if (isEdit) {
-                final goalId =
-                    (existing['uuid'] ?? existing['id'] ?? '').toString();
-                await ref.read(apiClientProvider).put(
-                  '/savings-goals/$goalId',
-                  data: {
-                    'name': nameCtrl.text.trim(),
-                    'target_amount': '$raw.00',
-                  },
-                );
-              } else {
-                await ref.read(apiClientProvider).post(
-                  '/savings-goals',
-                  data: {
-                    'name': nameCtrl.text.trim(),
-                    'target_amount': '$raw.00',
-                  },
-                );
-              }
-              if (ctx.mounted) {
-                Navigator.of(ctx).pop(true);
+              try {
+                if (isEdit) {
+                  final goalId =
+                      (existing['uuid'] ?? existing['id'] ?? '').toString();
+                  await ref.read(apiClientProvider).put(
+                    '/savings-goals/$goalId',
+                    data: {
+                      'name': nameCtrl.text.trim(),
+                      'target_amount': '$raw.00',
+                    },
+                  );
+                } else {
+                  await ref.read(apiClientProvider).post(
+                    '/savings-goals',
+                    data: {
+                      'name': nameCtrl.text.trim(),
+                      'target_amount': '$raw.00',
+                    },
+                  );
+                }
+                if (ctx.mounted) {
+                  Navigator.of(ctx).pop(true);
+                }
+              } catch (e) {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(
+                      content: Text('Gagal menyimpan target tabungan: $e'),
+                      backgroundColor: AppColors.expense,
+                    ),
+                  );
+                }
               }
             },
             child: const Text('Simpan'),
@@ -162,20 +179,37 @@ class FinancialPlanningScreen extends ConsumerWidget {
             onPressed: () async {
               final raw = amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
               if (raw.isEmpty || int.parse(raw) <= 0) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(
+                    content: Text('Nominal setoran harus lebih dari Rp 0.'),
+                    backgroundColor: AppColors.expense,
+                  ),
+                );
                 return;
               }
-              final goalId = (goal['uuid'] ?? goal['id'] ?? '').toString();
-              await ref.read(apiClientProvider).post(
-                '/savings-goals/$goalId/entries',
-                data: {
-                  'direction': 'credit',
-                  'amount': '$raw.00',
-                  if (notesCtrl.text.trim().isNotEmpty)
-                    'notes': notesCtrl.text.trim(),
-                },
-              );
-              if (ctx.mounted) {
-                Navigator.of(ctx).pop(true);
+              try {
+                final goalId = (goal['uuid'] ?? goal['id'] ?? '').toString();
+                await ref.read(apiClientProvider).post(
+                  '/savings-goals/$goalId/entries',
+                  data: {
+                    'direction': 'credit',
+                    'amount': '$raw.00',
+                    if (notesCtrl.text.trim().isNotEmpty)
+                      'notes': notesCtrl.text.trim(),
+                  },
+                );
+                if (ctx.mounted) {
+                  Navigator.of(ctx).pop(true);
+                }
+              } catch (e) {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(
+                      content: Text('Gagal mencatat setoran: $e'),
+                      backgroundColor: AppColors.expense,
+                    ),
+                  );
+                }
               }
             },
             child: const Text('Catat Setoran'),
@@ -204,9 +238,28 @@ class FinancialPlanningScreen extends ConsumerWidget {
     if (!confirmed) {
       return;
     }
-    final goalId = (goal['uuid'] ?? goal['id'] ?? '').toString();
-    await ref.read(apiClientProvider).delete('/savings-goals/$goalId');
-    ref.invalidate(planningOverviewProvider);
+    try {
+      final goalId = (goal['uuid'] ?? goal['id'] ?? '').toString();
+      await ref.read(apiClientProvider).delete('/savings-goals/$goalId');
+      ref.invalidate(planningOverviewProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Target tabungan berhasil dihapus.'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menghapus target tabungan: $e'),
+            backgroundColor: AppColors.expense,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _showDebtDialog(
@@ -280,30 +333,47 @@ class FinancialPlanningScreen extends ConsumerWidget {
               onPressed: () async {
                 final raw = amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
                 if (nameCtrl.text.trim().isEmpty || raw.isEmpty) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(
+                      content: Text('Nama pihak dan nominal wajib diisi.'),
+                      backgroundColor: AppColors.expense,
+                    ),
+                  );
                   return;
                 }
-                if (isEdit) {
-                  final debtId =
-                      (existing['uuid'] ?? existing['id'] ?? '').toString();
-                  await ref.read(apiClientProvider).put(
-                    '/debts/$debtId',
-                    data: {
-                      'counterparty_name': nameCtrl.text.trim(),
-                      'principal_amount': '$raw.00',
-                    },
-                  );
-                } else {
-                  await ref.read(apiClientProvider).post(
-                    '/debts',
-                    data: {
-                      'type': selectedType,
-                      'counterparty_name': nameCtrl.text.trim(),
-                      'principal_amount': '$raw.00',
-                    },
-                  );
-                }
-                if (ctx.mounted) {
-                  Navigator.of(ctx).pop(true);
+                try {
+                  if (isEdit) {
+                    final debtId =
+                        (existing['uuid'] ?? existing['id'] ?? '').toString();
+                    await ref.read(apiClientProvider).put(
+                      '/debts/$debtId',
+                      data: {
+                        'counterparty_name': nameCtrl.text.trim(),
+                        'principal_amount': '$raw.00',
+                      },
+                    );
+                  } else {
+                    await ref.read(apiClientProvider).post(
+                      '/debts',
+                      data: {
+                        'type': selectedType,
+                        'counterparty_name': nameCtrl.text.trim(),
+                        'principal_amount': '$raw.00',
+                      },
+                    );
+                  }
+                  if (ctx.mounted) {
+                    Navigator.of(ctx).pop(true);
+                  }
+                } catch (e) {
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      SnackBar(
+                        content: Text('Gagal menyimpan utang/piutang: $e'),
+                        backgroundColor: AppColors.expense,
+                      ),
+                    );
+                  }
                 }
               },
               child: const Text('Simpan'),
@@ -346,15 +416,32 @@ class FinancialPlanningScreen extends ConsumerWidget {
             onPressed: () async {
               final raw = amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
               if (raw.isEmpty || int.parse(raw) <= 0) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(
+                    content: Text('Nominal pembayaran harus lebih dari Rp 0.'),
+                    backgroundColor: AppColors.expense,
+                  ),
+                );
                 return;
               }
-              final debtId = (debt['uuid'] ?? debt['id'] ?? '').toString();
-              await ref.read(apiClientProvider).post(
-                '/debts/$debtId/payments',
-                data: {'amount': '$raw.00'},
-              );
-              if (ctx.mounted) {
-                Navigator.of(ctx).pop(true);
+              try {
+                final debtId = (debt['uuid'] ?? debt['id'] ?? '').toString();
+                await ref.read(apiClientProvider).post(
+                  '/debts/$debtId/payments',
+                  data: {'amount': '$raw.00'},
+                );
+                if (ctx.mounted) {
+                  Navigator.of(ctx).pop(true);
+                }
+              } catch (e) {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(
+                      content: Text('Gagal mencatat pembayaran: $e'),
+                      backgroundColor: AppColors.expense,
+                    ),
+                  );
+                }
               }
             },
             child: const Text('Simpan Pembayaran'),
@@ -383,9 +470,28 @@ class FinancialPlanningScreen extends ConsumerWidget {
     if (!confirmed) {
       return;
     }
-    final debtId = (debt['uuid'] ?? debt['id'] ?? '').toString();
-    await ref.read(apiClientProvider).delete('/debts/$debtId');
-    ref.invalidate(planningOverviewProvider);
+    try {
+      final debtId = (debt['uuid'] ?? debt['id'] ?? '').toString();
+      await ref.read(apiClientProvider).delete('/debts/$debtId');
+      ref.invalidate(planningOverviewProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Catatan utang/piutang berhasil dihapus.'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menghapus utang/piutang: $e'),
+            backgroundColor: AppColors.expense,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _showBillDialog(
@@ -491,38 +597,61 @@ class FinancialPlanningScreen extends ConsumerWidget {
               onPressed: () async {
                 final raw = amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
                 if (nameCtrl.text.trim().isEmpty || raw.isEmpty) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(
+                      content: Text('Nama tagihan dan nominal wajib diisi.'),
+                      backgroundColor: AppColors.expense,
+                    ),
+                  );
                   return;
                 }
-                if (isEdit) {
-                  final billId =
-                      (existing['uuid'] ?? existing['id'] ?? '').toString();
-                  await ref.read(apiClientProvider).put(
-                    '/bills/$billId',
-                    data: {
-                      'name': nameCtrl.text.trim(),
-                      'amount': '$raw.00',
-                      'next_due_date':
-                          dueDate.toIso8601String().substring(0, 10),
-                    },
-                  );
-                } else {
-                  if (selectedCategoryId == null) {
-                    return;
+                try {
+                  if (isEdit) {
+                    final billId =
+                        (existing['uuid'] ?? existing['id'] ?? '').toString();
+                    await ref.read(apiClientProvider).put(
+                      '/bills/$billId',
+                      data: {
+                        'name': nameCtrl.text.trim(),
+                        'amount': '$raw.00',
+                        'next_due_date':
+                            dueDate.toIso8601String().substring(0, 10),
+                      },
+                    );
+                  } else {
+                    if (selectedCategoryId == null) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        const SnackBar(
+                          content: Text('Silakan pilih kategori tagihan.'),
+                          backgroundColor: AppColors.expense,
+                        ),
+                      );
+                      return;
+                    }
+                    await ref.read(apiClientProvider).post(
+                      '/bills',
+                      data: {
+                        'category_id': selectedCategoryId,
+                        'name': nameCtrl.text.trim(),
+                        'amount': '$raw.00',
+                        'frequency': 'monthly',
+                        'next_due_date':
+                            dueDate.toIso8601String().substring(0, 10),
+                      },
+                    );
                   }
-                  await ref.read(apiClientProvider).post(
-                    '/bills',
-                    data: {
-                      'category_id': selectedCategoryId,
-                      'name': nameCtrl.text.trim(),
-                      'amount': '$raw.00',
-                      'frequency': 'monthly',
-                      'next_due_date':
-                          dueDate.toIso8601String().substring(0, 10),
-                    },
-                  );
-                }
-                if (ctx.mounted) {
-                  Navigator.of(ctx).pop(true);
+                  if (ctx.mounted) {
+                    Navigator.of(ctx).pop(true);
+                  }
+                } catch (e) {
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      SnackBar(
+                        content: Text('Gagal menyimpan tagihan: $e'),
+                        backgroundColor: AppColors.expense,
+                      ),
+                    );
+                  }
                 }
               },
               child: const Text('Simpan'),
@@ -553,28 +682,57 @@ class FinancialPlanningScreen extends ConsumerWidget {
     if (!confirmed) {
       return;
     }
-    final billId = (bill['uuid'] ?? bill['id'] ?? '').toString();
-    await ref.read(apiClientProvider).delete('/bills/$billId');
-    ref.invalidate(planningOverviewProvider);
+    try {
+      final billId = (bill['uuid'] ?? bill['id'] ?? '').toString();
+      await ref.read(apiClientProvider).delete('/bills/$billId');
+      ref.invalidate(planningOverviewProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Tagihan rutin berhasil dihapus.'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menghapus tagihan: $e'),
+            backgroundColor: AppColors.expense,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _showCreateRecurringDialog(
     BuildContext context,
-    WidgetRef ref,
-  ) async {
+    WidgetRef ref, {
+    Map<String, dynamic>? existing,
+  }) async {
+    final isEdit = existing != null;
     final wallets = await ref.read(walletsListProvider.future);
     final categories = await ref.read(categoriesListProvider.future);
     if (!context.mounted) {
       return;
     }
 
-    final descCtrl = TextEditingController();
-    final amountCtrl = TextEditingController();
-    String selectedType = 'expense';
-    String selectedFreq = 'monthly';
-    int? selectedWalletId = wallets.isNotEmpty ? wallets.first.id : null;
-    int? selectedCategoryId =
-        categories.where((c) => c.type == 'expense').firstOrNull?.id;
+    final descCtrl = TextEditingController(
+      text: (existing?['description'] ?? '').toString(),
+    );
+    final rawAmt = (existing?['amount'] ?? '').toString().split('.').first;
+    final amountCtrl = TextEditingController(
+      text: rawAmt.isEmpty
+          ? ''
+          : ThousandsSeparatorInputFormatter.formatDigits(rawAmt),
+    );
+    String selectedType = (existing?['type'] ?? 'expense').toString();
+    String selectedFreq = (existing?['frequency'] ?? 'monthly').toString();
+    int? selectedWalletId = (existing?['wallet_id'] as num?)?.toInt() ??
+        (wallets.isNotEmpty ? wallets.first.id : null);
+    int? selectedCategoryId = (existing?['category_id'] as num?)?.toInt() ??
+        categories.where((c) => c.type == selectedType).firstOrNull?.id;
 
     final saved = await showDialog<bool>(
       context: context,
@@ -586,34 +744,38 @@ class FinancialPlanningScreen extends ConsumerWidget {
               : cats.firstOrNull?.id;
 
           return AlertDialog(
-            title: const Text('Buat Transaksi Berulang'),
+            title: Text(
+              isEdit ? 'Edit Transaksi Berulang' : 'Buat Transaksi Berulang',
+            ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedType,
-                    decoration: const InputDecoration(labelText: 'Tipe'),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'expense',
-                        child: Text('Pengeluaran'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'income',
-                        child: Text('Pemasukan'),
-                      ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) {
-                        setDialogState(() {
-                          selectedType = v;
-                          selectedCategoryId = null;
-                        });
-                      }
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.md),
+                  if (!isEdit) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedType,
+                      decoration: const InputDecoration(labelText: 'Tipe'),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'expense',
+                          child: Text('Pengeluaran'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'income',
+                          child: Text('Pemasukan'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          setDialogState(() {
+                            selectedType = v;
+                            selectedCategoryId = null;
+                          });
+                        }
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   TextField(
                     controller: descCtrl,
                     decoration: const InputDecoration(
@@ -706,23 +868,55 @@ class FinancialPlanningScreen extends ConsumerWidget {
                   final raw =
                       amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
                   if (selectedWalletId == null || raw.isEmpty) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      const SnackBar(
+                        content: Text('Rekening dan nominal wajib diisi.'),
+                        backgroundColor: AppColors.expense,
+                      ),
+                    );
                     return;
                   }
-                  await ref.read(apiClientProvider).post(
-                    '/recurring-transactions',
-                    data: {
-                      'wallet_id': selectedWalletId,
-                      'category_id': effCat,
-                      'type': selectedType,
-                      'amount': '$raw.00',
-                      'frequency': selectedFreq,
-                      'next_run_date':
-                          DateTime.now().toIso8601String().substring(0, 10),
-                      'description': descCtrl.text.trim(),
-                    },
-                  );
-                  if (ctx.mounted) {
-                    Navigator.of(ctx).pop(true);
+                  try {
+                    if (isEdit) {
+                      final recId =
+                          (existing['uuid'] ?? existing['id'] ?? '').toString();
+                      await ref.read(apiClientProvider).put(
+                        '/recurring-transactions/$recId',
+                        data: {
+                          'wallet_id': selectedWalletId,
+                          'category_id': effCat,
+                          'amount': '$raw.00',
+                          'frequency': selectedFreq,
+                          'description': descCtrl.text.trim(),
+                        },
+                      );
+                    } else {
+                      await ref.read(apiClientProvider).post(
+                        '/recurring-transactions',
+                        data: {
+                          'wallet_id': selectedWalletId,
+                          'category_id': effCat,
+                          'type': selectedType,
+                          'amount': '$raw.00',
+                          'frequency': selectedFreq,
+                          'next_run_date':
+                              DateTime.now().toIso8601String().substring(0, 10),
+                          'description': descCtrl.text.trim(),
+                        },
+                      );
+                    }
+                    if (ctx.mounted) {
+                      Navigator.of(ctx).pop(true);
+                    }
+                  } catch (e) {
+                    if (ctx.mounted) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        SnackBar(
+                          content: Text('Gagal menyimpan transaksi rutin: $e'),
+                          backgroundColor: AppColors.expense,
+                        ),
+                      );
+                    }
                   }
                 },
                 child: const Text('Simpan'),
@@ -734,6 +928,47 @@ class FinancialPlanningScreen extends ConsumerWidget {
     );
     if (saved == true) {
       ref.invalidate(planningOverviewProvider);
+    }
+  }
+
+  Future<void> _confirmDeleteRecurring(
+    BuildContext context,
+    WidgetRef ref,
+    Map<String, dynamic> recurring,
+  ) async {
+    final confirmed = await ConfirmationDialog.show(
+      context,
+      title: 'Hapus Transaksi Rutin?',
+      message:
+          'Jadwal "${recurring['description'] ?? 'Transaksi Rutin'}" akan dihapus.',
+      confirmLabel: 'Hapus',
+      cancelLabel: 'Batal',
+      isDestructive: true,
+    );
+    if (!confirmed) {
+      return;
+    }
+    try {
+      final recId = (recurring['uuid'] ?? recurring['id'] ?? '').toString();
+      await ref.read(apiClientProvider).delete('/recurring-transactions/$recId');
+      ref.invalidate(planningOverviewProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Transaksi rutin berhasil dihapus.'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menghapus transaksi rutin: $e'),
+            backgroundColor: AppColors.expense,
+          ),
+        );
+      }
     }
   }
 
@@ -1101,25 +1336,77 @@ class FinancialPlanningScreen extends ConsumerWidget {
                                   subtitle: Text(
                                     '${MoneyFormatter.formatIdr((r['amount'] ?? '0.00').toString())} • ${(r['frequency'] ?? 'monthly')} • Berikutnya: ${(r['next_run_date'] ?? '-')}',
                                   ),
-                                  trailing: FilledButton.tonal(
-                                    onPressed: () async {
-                                      await ref.read(apiClientProvider).post(
-                                            '/recurring-transactions/$recId/run',
-                                          );
-                                      ref.invalidate(planningOverviewProvider);
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Transaksi rutin berhasil dicatat ke buku besar.',
-                                            ),
-                                            backgroundColor: AppColors.primary,
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    child: const Text('Jalankan'),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Edit Jadwal',
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 19,
+                                        ),
+                                        onPressed: () =>
+                                            _showCreateRecurringDialog(
+                                          context,
+                                          ref,
+                                          existing: r,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Hapus Jadwal',
+                                        icon: const Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 19,
+                                          color: AppColors.expense,
+                                        ),
+                                        onPressed: () =>
+                                            _confirmDeleteRecurring(
+                                          context,
+                                          ref,
+                                          r,
+                                        ),
+                                      ),
+                                      FilledButton.tonal(
+                                        onPressed: () async {
+                                          try {
+                                            await ref
+                                                .read(apiClientProvider)
+                                                .post(
+                                                  '/recurring-transactions/$recId/run',
+                                                );
+                                            ref.invalidate(
+                                              planningOverviewProvider,
+                                            );
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Transaksi rutin berhasil dicatat ke buku besar.',
+                                                  ),
+                                                  backgroundColor:
+                                                      AppColors.primary,
+                                                ),
+                                              );
+                                            }
+                                          } catch (e) {
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                    'Gagal menjalankan transaksi rutin: $e',
+                                                  ),
+                                                  backgroundColor:
+                                                      AppColors.expense,
+                                                ),
+                                              );
+                                            }
+                                          }
+                                        },
+                                        child: const Text('Jalankan'),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               );

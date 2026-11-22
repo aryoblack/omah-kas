@@ -894,6 +894,119 @@ class FinancialPlanningService
         });
     }
 
+    public function findRecurringInFamilyOrFail(Family $family, string|int $identifier): RecurringTransaction
+    {
+        $query = RecurringTransaction::query()
+            ->forFamily($family)
+            ->with(['wallet', 'destinationWallet', 'category', 'createdBy']);
+
+        $recurring = is_numeric($identifier) && ctype_digit((string) $identifier)
+            ? $query->where('id', (int) $identifier)->first()
+            : $query->where('uuid', (string) $identifier)->first();
+
+        if ($recurring === null) {
+            throw new BusinessRuleException(
+                message: 'Jadwal transaksi berulang tidak ditemukan.',
+                errorCode: 'RECURRING_NOT_FOUND',
+                statusCode: 404
+            );
+        }
+
+        return $recurring;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateRecurringTransaction(
+        User $actor,
+        Family $family,
+        RecurringTransaction $recurring,
+        array $data,
+        ?Request $request = null
+    ): RecurringTransaction {
+        return DB::transaction(function () use ($actor, $family, $recurring, $data, $request): RecurringTransaction {
+            $oldValues = [
+                'description' => $recurring->description,
+                'amount' => (string) $recurring->amount,
+                'frequency' => $recurring->frequency,
+                'next_run_date' => $recurring->next_run_date?->toDateString(),
+                'is_active' => $recurring->is_active,
+            ];
+
+            if (array_key_exists('wallet_id', $data) && $data['wallet_id'] !== null) {
+                $wallet = $this->transactionService->resolveWalletInFamily($family, $data['wallet_id']);
+                $recurring->wallet_id = $wallet->id;
+            }
+            if (array_key_exists('category_id', $data) && $data['category_id'] !== null) {
+                $cat = $this->transactionService->resolveCategoryInFamily($family, $data['category_id']);
+                $recurring->category_id = $cat->id;
+            }
+            if (array_key_exists('amount', $data)) {
+                $recurring->amount = $this->math->assertPositive((string) $data['amount']);
+            }
+            if (array_key_exists('frequency', $data)) {
+                $recurring->frequency = (string) $data['frequency'];
+            }
+            if (array_key_exists('next_run_date', $data)) {
+                $recurring->next_run_date = $data['next_run_date'];
+            }
+            if (array_key_exists('description', $data)) {
+                $recurring->description = $data['description'];
+            }
+            if (array_key_exists('is_active', $data)) {
+                $recurring->is_active = (bool) $data['is_active'];
+            }
+
+            $recurring->revision = $recurring->revision + 1;
+            $recurring->save();
+
+            $this->auditLog->record(
+                action: 'recurring_transaction.updated',
+                auditable: $recurring,
+                user: $actor,
+                family: $family,
+                oldValues: $oldValues,
+                newValues: [
+                    'description' => $recurring->description,
+                    'amount' => (string) $recurring->amount,
+                    'frequency' => $recurring->frequency,
+                    'next_run_date' => $recurring->next_run_date?->toDateString(),
+                    'is_active' => $recurring->is_active,
+                ],
+                request: $request
+            );
+
+            return $recurring->fresh(['wallet', 'destinationWallet', 'category', 'createdBy']);
+        });
+    }
+
+    public function deleteRecurringTransaction(
+        User $actor,
+        Family $family,
+        RecurringTransaction $recurring,
+        ?Request $request = null
+    ): void {
+        DB::transaction(function () use ($actor, $family, $recurring, $request): void {
+            $oldValues = [
+                'description' => $recurring->description,
+                'amount' => (string) $recurring->amount,
+                'frequency' => $recurring->frequency,
+            ];
+
+            $recurring->delete();
+
+            $this->auditLog->record(
+                action: 'recurring_transaction.deleted',
+                auditable: $recurring,
+                user: $actor,
+                family: $family,
+                oldValues: $oldValues,
+                request: $request
+            );
+        });
+    }
+
     /**
      * Execute a due recurring transaction atomically, creating the real ledger Transaction
      * and advancing `next_run_date`.

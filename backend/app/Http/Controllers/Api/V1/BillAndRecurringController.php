@@ -165,6 +165,54 @@ class BillAndRecurringController extends Controller
         );
     }
 
+    public function updateRecurring(Request $request, string $recurringId): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        /** @var Family $family */
+        $family = $request->attributes->get('active_family');
+
+        Gate::forUser($user)->authorize('create', [Bill::class, $family]);
+
+        $recurring = $this->planningService->findRecurringInFamilyOrFail($family, $recurringId);
+
+        $validated = $request->validate([
+            'wallet_id' => ['sometimes', 'required'],
+            'category_id' => ['nullable'],
+            'amount' => ['sometimes', 'required', 'numeric', 'gt:0', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'frequency' => ['sometimes', 'required', 'string', 'in:daily,weekly,monthly,yearly'],
+            'next_run_date' => ['sometimes', 'required', 'date'],
+            'description' => ['nullable', 'string', 'max:255'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $updated = $this->planningService->updateRecurringTransaction($user, $family, $recurring, $validated, $request);
+
+        return ApiResponse::success(
+            data: $updated,
+            message: 'Jadwal transaksi berulang berhasil diperbarui.'
+        );
+    }
+
+    public function destroyRecurring(Request $request, string $recurringId): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        /** @var Family $family */
+        $family = $request->attributes->get('active_family');
+
+        Gate::forUser($user)->authorize('create', [Bill::class, $family]);
+
+        $recurring = $this->planningService->findRecurringInFamilyOrFail($family, $recurringId);
+
+        $this->planningService->deleteRecurringTransaction($user, $family, $recurring, $request);
+
+        return ApiResponse::success(
+            data: null,
+            message: 'Jadwal transaksi berulang berhasil dihapus.'
+        );
+    }
+
     public function runRecurring(Request $request, string $recurringId): JsonResponse
     {
         /** @var User $user */

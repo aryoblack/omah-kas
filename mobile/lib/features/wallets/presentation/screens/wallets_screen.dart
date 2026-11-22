@@ -156,6 +156,12 @@ class WalletsScreen extends ConsumerWidget {
                       icon: Icons.check_circle_outline_rounded,
                       onPressed: () async {
                         if (nameCtrl.text.trim().isEmpty) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            const SnackBar(
+                              content: Text('Nama rekening wajib diisi.'),
+                              backgroundColor: AppColors.expense,
+                            ),
+                          );
                           return;
                         }
                         final family =
@@ -163,22 +169,33 @@ class WalletsScreen extends ConsumerWidget {
                         if (family == null) {
                           return;
                         }
-                        final rawInitial = initialBalanceCtrl.text
-                            .replaceAll(RegExp(r'[^0-9]'), '');
-                        final formattedDecimal =
-                            '${rawInitial.isEmpty ? '0' : rawInitial}.00';
-                        await ref
-                            .read(walletAndCategoryRepositoryProvider)
-                            .createWallet(
-                              familyId: family.id,
-                              name: nameCtrl.text.trim(),
-                              type: selectedType,
-                              visibility: selectedVisibility,
-                              initialBalance: formattedDecimal,
-                              institutionName: institutionCtrl.text.trim(),
+                        try {
+                          final rawInitial = initialBalanceCtrl.text
+                              .replaceAll(RegExp(r'[^0-9]'), '');
+                          final formattedDecimal =
+                              '${rawInitial.isEmpty ? '0' : rawInitial}.00';
+                          await ref
+                              .read(walletAndCategoryRepositoryProvider)
+                              .createWallet(
+                                familyId: family.id,
+                                name: nameCtrl.text.trim(),
+                                type: selectedType,
+                                visibility: selectedVisibility,
+                                initialBalance: formattedDecimal,
+                                institutionName: institutionCtrl.text.trim(),
+                              );
+                          if (ctx.mounted) {
+                            Navigator.of(ctx).pop(true);
+                          }
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              SnackBar(
+                                content: Text('Gagal menyimpan rekening: $e'),
+                                backgroundColor: AppColors.expense,
+                              ),
                             );
-                        if (ctx.mounted) {
-                          Navigator.of(ctx).pop(true);
+                          }
                         }
                       },
                     ),
@@ -274,18 +291,35 @@ class WalletsScreen extends ConsumerWidget {
                     icon: Icons.check_circle_outline_rounded,
                     onPressed: () async {
                       if (nameCtrl.text.trim().isEmpty) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          const SnackBar(
+                            content: Text('Nama rekening wajib diisi.'),
+                            backgroundColor: AppColors.expense,
+                          ),
+                        );
                         return;
                       }
-                      await ref.read(apiClientProvider).put(
-                        '/wallets/${wallet.uuid}',
-                        data: {
-                          'name': nameCtrl.text.trim(),
-                          'visibility': selectedVisibility,
-                          'institution_name': institutionCtrl.text.trim(),
-                        },
-                      );
-                      if (ctx.mounted) {
-                        Navigator.of(ctx).pop(true);
+                      try {
+                        await ref.read(apiClientProvider).put(
+                          '/wallets/${wallet.uuid}',
+                          data: {
+                            'name': nameCtrl.text.trim(),
+                            'visibility': selectedVisibility,
+                            'institution_name': institutionCtrl.text.trim(),
+                          },
+                        );
+                        if (ctx.mounted) {
+                          Navigator.of(ctx).pop(true);
+                        }
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(
+                              content: Text('Gagal memperbarui rekening: $e'),
+                              backgroundColor: AppColors.expense,
+                            ),
+                          );
+                        }
                       }
                     },
                   ),
@@ -319,9 +353,28 @@ class WalletsScreen extends ConsumerWidget {
     if (!confirmed) {
       return;
     }
-    await ref.read(apiClientProvider).delete('/wallets/${wallet.uuid}');
-    ref.invalidate(walletsListProvider);
-    ref.invalidate(dashboardSummaryProvider);
+    try {
+      await ref.read(apiClientProvider).delete('/wallets/${wallet.uuid}');
+      ref.invalidate(walletsListProvider);
+      ref.invalidate(dashboardSummaryProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Rekening berhasil dihapus/diarsipkan.'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menghapus rekening: $e'),
+            backgroundColor: AppColors.expense,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _showEditCategoryDialog(
@@ -348,12 +401,23 @@ class WalletsScreen extends ConsumerWidget {
               if (nameCtrl.text.trim().isEmpty) {
                 return;
               }
-              await ref.read(apiClientProvider).put(
-                '/categories/${cat.uuid}',
-                data: {'name': nameCtrl.text.trim()},
-              );
-              if (ctx.mounted) {
-                Navigator.of(ctx).pop(true);
+              try {
+                await ref.read(apiClientProvider).put(
+                  '/categories/${cat.uuid}',
+                  data: {'name': nameCtrl.text.trim()},
+                );
+                if (ctx.mounted) {
+                  Navigator.of(ctx).pop(true);
+                }
+              } catch (e) {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(
+                      content: Text('Gagal memperbarui kategori: $e'),
+                      backgroundColor: AppColors.expense,
+                    ),
+                  );
+                }
               }
             },
             child: const Text('Simpan'),
@@ -382,8 +446,27 @@ class WalletsScreen extends ConsumerWidget {
     if (!confirmed) {
       return;
     }
-    await ref.read(apiClientProvider).delete('/categories/${cat.uuid}');
-    ref.invalidate(categoriesListProvider);
+    try {
+      await ref.read(apiClientProvider).delete('/categories/${cat.uuid}');
+      ref.invalidate(categoriesListProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Kategori berhasil dihapus.'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menghapus kategori: $e'),
+            backgroundColor: AppColors.expense,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _showWalletLedgerBottomSheet(
@@ -624,17 +707,34 @@ class WalletsScreen extends ConsumerWidget {
                       final family =
                           ref.read(authNotifierProvider).activeFamily;
                       if (nameCtrl.text.trim().isEmpty || family == null) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          const SnackBar(
+                            content: Text('Nama kategori wajib diisi.'),
+                            backgroundColor: AppColors.expense,
+                          ),
+                        );
                         return;
                       }
-                      await ref
-                          .read(walletAndCategoryRepositoryProvider)
-                          .createCategory(
-                            familyId: family.id,
-                            name: nameCtrl.text.trim(),
-                            type: selectedType,
+                      try {
+                        await ref
+                            .read(walletAndCategoryRepositoryProvider)
+                            .createCategory(
+                              familyId: family.id,
+                              name: nameCtrl.text.trim(),
+                              type: selectedType,
+                            );
+                        if (ctx.mounted) {
+                          Navigator.of(ctx).pop(true);
+                        }
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(
+                              content: Text('Gagal menyimpan kategori: $e'),
+                              backgroundColor: AppColors.expense,
+                            ),
                           );
-                      if (ctx.mounted) {
-                        Navigator.of(ctx).pop(true);
+                        }
                       }
                     },
                   ),
