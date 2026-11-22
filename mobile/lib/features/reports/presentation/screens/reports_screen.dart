@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../../../core/network/api_client.dart';
@@ -59,6 +60,9 @@ final reportsPayloadProvider =
 class ReportsScreen extends ConsumerWidget {
   const ReportsScreen({super.key});
 
+  static const MethodChannel _platformChannel =
+      MethodChannel('id.familyfinance.family_finance/updater');
+
   Future<void> _exportReport(
     BuildContext context,
     WidgetRef ref, {
@@ -66,8 +70,8 @@ class ReportsScreen extends ConsumerWidget {
     required String period,
   }) async {
     try {
-      final path =
-          format == 'pdf' ? '/reports/export/pdf' : '/reports/export/excel';
+      final isPdf = format == 'pdf';
+      final path = isPdf ? '/reports/export/pdf' : '/reports/export/excel';
       final bytes = await ref
           .read(apiClientProvider)
           .downloadBytes(path, queryParameters: {'period': period});
@@ -75,25 +79,56 @@ class ReportsScreen extends ConsumerWidget {
         throw Exception('File laporan kosong.');
       }
 
+      final ext = isPdf ? 'pdf' : 'xlsx';
+      final mimeType = isPdf
+          ? 'application/pdf'
+          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      final fileName =
+          'omahkas-laporan-$period-${DateTime.now().millisecondsSinceEpoch}.$ext';
+
       String savedLocation = '${bytes.length} bytes';
-      if (!kIsWeb) {
-        final dir = await getApplicationDocumentsDirectory();
-        final ext = format == 'pdf' ? 'pdf' : 'xlsx';
-        final file = File(
-          '${dir.path}/omahkas-laporan-$period-${DateTime.now().millisecondsSinceEpoch}.$ext',
+      String? contentUri;
+
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final saved = await _platformChannel.invokeMapMethod<String, dynamic>(
+          'saveToDownloads',
+          {
+            'fileName': fileName,
+            'mimeType': mimeType,
+            'bytes': Uint8List.fromList(bytes),
+          },
         );
+        savedLocation =
+            (saved?['displayPath'] as String?) ?? 'Download/OmahKas/$fileName';
+        contentUri = saved?['uri'] as String?;
+      } else if (!kIsWeb) {
+        final dir = await getApplicationDocumentsDirectory();
+        final file = File('${dir.path}/$fileName');
         await file.writeAsBytes(bytes, flush: true);
         savedLocation = file.path;
       }
 
-      final formatLabel = format == 'pdf' ? 'PDF' : 'Excel (.xlsx)';
+      final formatLabel = isPdf ? 'PDF' : 'Excel (.xlsx)';
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Laporan $formatLabel berhasil diunduh ($savedLocation).',
+              'Laporan $formatLabel tersimpan di $savedLocation',
             ),
             backgroundColor: AppColors.primary,
+            duration: const Duration(seconds: 6),
+            action: contentUri != null
+                ? SnackBarAction(
+                    label: 'Buka',
+                    textColor: Colors.white,
+                    onPressed: () {
+                      _platformChannel.invokeMethod('openContentUri', {
+                        'uri': contentUri,
+                        'mimeType': mimeType,
+                      });
+                    },
+                  )
+                : null,
           ),
         );
       }

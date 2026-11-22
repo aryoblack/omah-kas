@@ -510,7 +510,7 @@ class WalletsScreen extends ConsumerWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            'Buku Besar: ${wallet.name}',
+                            'Riwayat Saldo: ${wallet.name}',
                             style: Theme.of(ctx).textTheme.titleLarge,
                           ),
                         ),
@@ -537,7 +537,7 @@ class WalletsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'Rumus Ledger: Saldo Awal + Total Credit - Total Debit',
+                      'Ringkasan Saldo Rekening',
                       style: Theme.of(ctx).textTheme.bodySmall,
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -555,14 +555,14 @@ class WalletsScreen extends ConsumerWidget {
                               ),
                             ),
                             _LedgerRow(
-                              label: 'Total Credit (+)',
+                              label: 'Total Masuk (+)',
                               value: MoneyFormatter.formatIdr(
                                 (summary['total_credit'] ?? '0.00').toString(),
                               ),
                               color: AppColors.income,
                             ),
                             _LedgerRow(
-                              label: 'Total Debit (-)',
+                              label: 'Total Keluar (-)',
                               value: MoneyFormatter.formatIdr(
                                 (summary['total_debit'] ?? '0.00').toString(),
                               ),
@@ -570,7 +570,7 @@ class WalletsScreen extends ConsumerWidget {
                             ),
                             const Divider(),
                             _LedgerRow(
-                              label: 'Saldo Terhitung (Reconciled)',
+                              label: 'Saldo Saat Ini',
                               value: MoneyFormatter.formatIdr(
                                 (summary['calculated_balance'] ??
                                         wallet.cachedBalance)
@@ -584,7 +584,7 @@ class WalletsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     Text(
-                      'Riwayat Mutasi Ledger (wallet_entries)',
+                      'Riwayat Mutasi Saldo',
                       style: Theme.of(ctx).textTheme.titleMedium,
                     ),
                     const SizedBox(height: AppSpacing.sm),

@@ -38,9 +38,9 @@ class TransactionDetailScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Transaksi & Buat Reversal?'),
+        title: const Text('Hapus Transaksi?'),
         content: const Text(
-          'Menghapus transaksi ini akan membuat entri pembalik (Reversal Entry) pada buku besar dan memulihkan saldo rekening secara otomatis.',
+          'Transaksi ini akan dihapus dan saldo rekening akan dikembalikan secara otomatis.',
         ),
         actions: [
           TextButton(
@@ -52,7 +52,7 @@ class TransactionDetailScreen extends ConsumerWidget {
               backgroundColor: AppColors.expense,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Hapus & Buat Reversal'),
+            child: const Text('Hapus Transaksi'),
           ),
         ],
       ),
@@ -69,7 +69,9 @@ class TransactionDetailScreen extends ConsumerWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Transaksi berhasil dihapus & reversal dicatat.'),
+              content: Text(
+                'Transaksi berhasil dihapus dan saldo rekening telah dikembalikan.',
+              ),
               backgroundColor: AppColors.primary,
             ),
           );
@@ -254,7 +256,7 @@ class TransactionDetailScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Detail Transaksi & Ledger'),
+        title: const Text('Detail Transaksi'),
         actions: [
           detailAsync.maybeWhen(
             data: (tx) => Row(
@@ -341,13 +343,9 @@ class TransactionDetailScreen extends ConsumerWidget {
                       const SizedBox(height: AppSpacing.lg),
                       const Divider(),
                       _DetailInfoRow(
-                        label: 'UUID Transaksi',
-                        value: tx.uuid,
-                      ),
-                      _DetailInfoRow(
                         label: 'Tanggal',
                         value: tx.transactionDate.length >= 16
-                            ? tx.transactionDate.substring(0, 16)
+                            ? tx.transactionDate.substring(0, 16).replaceFirst('T', ' ')
                             : tx.transactionDate,
                       ),
                       _DetailInfoRow(
@@ -367,10 +365,6 @@ class TransactionDetailScreen extends ConsumerWidget {
                           label: 'Kategori',
                           value: tx.categoryName ?? '-',
                         ),
-                      _DetailInfoRow(
-                        label: 'Revisi Server',
-                        value: 'v${tx.revision}',
-                      ),
                       if (tx.notes != null && tx.notes!.isNotEmpty)
                         _DetailInfoRow(
                           label: 'Catatan',
@@ -382,7 +376,7 @@ class TransactionDetailScreen extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.xl),
               Text(
-                'Jejak Buku Besar (Immutable wallet_entries)',
+                'Riwayat Mutasi Saldo',
                 style: theme.textTheme.titleMedium,
               ),
               const SizedBox(height: AppSpacing.sm),
@@ -390,13 +384,22 @@ class TransactionDetailScreen extends ConsumerWidget {
                 const Card(
                   child: Padding(
                     padding: AppSpacing.cardPadding,
-                    child: Text('Entri ledger menunggu sinkronisasi server.'),
+                    child: Text('Mutasi saldo menunggu sinkronisasi server.'),
                   ),
                 )
               else
                 ...tx.walletEntries.map((entry) {
                   final isCredit = entry['direction'] == 'credit';
                   final entryType = (entry['entry_type'] ?? '').toString();
+                  final entryLabel = switch (entryType) {
+                    'expense' => 'Pengeluaran',
+                    'income' => 'Pemasukan',
+                    'transfer_out' => 'Transfer Keluar',
+                    'transfer_in' => 'Transfer Masuk',
+                    'reversal' => 'Koreksi / Pembatalan Saldo',
+                    'adjustment' => 'Penyesuaian Saldo',
+                    _ => isCredit ? 'Dana Masuk' : 'Dana Keluar',
+                  };
                   return Card(
                     margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                     child: ListTile(
@@ -407,7 +410,7 @@ class TransactionDetailScreen extends ConsumerWidget {
                         color: isCredit ? AppColors.income : AppColors.expense,
                       ),
                       title: Text(
-                        '${entry['direction'].toString().toUpperCase()} • $entryType',
+                        entryLabel,
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       subtitle: Text(

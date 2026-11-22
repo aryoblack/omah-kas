@@ -114,7 +114,7 @@ class _BalanceCardState extends State<BalanceCard> {
                           ),
                           const SizedBox(width: 8),
                           const Tooltip(
-                            message: 'Ledger Terverifikasi',
+                            message: 'Saldo Terverifikasi',
                             child: Icon(
                               Icons.verified_user_outlined,
                               color: Colors.white70,
