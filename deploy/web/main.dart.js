@@ -52075,7 +52075,7 @@ n=A.aX(12)
 l=A.aX(12)
 m=A.aX(12)
 m=A.aVR(new A.fg(4,n,B.kr),s,B.pV,s,new A.fg(4,l,B.kr),new A.fg(4,A.aX(12),B.ov),B.aP,!0,new A.fg(4,m,B.ou))
-return new A.ze(r,"Family Finance",k,A.wj(B.DF,B.E6,B.u,new A.q0(s,B.aP,s,s,0,B.Z,new A.cL(p,B.kr)),s,B.GI,new A.qb(B.aP,s,s,s,new A.cL(o,B.o),s,s,s,s,s,s,s,s,s),B.IL,new A.uf(A.aVn(s,s,B.J,s,s,s,0,s,s,B.i,s,B.ni,s,s,new A.cL(A.aX(12),B.o),s,s,s,B.CL,s)),m,s,B.xs,B.ds,q,!0),B.CP,!1,s)}}
+return new A.ze(r,"OmahKas",k,A.wj(B.DF,B.E6,B.u,new A.q0(s,B.aP,s,s,0,B.Z,new A.cL(p,B.kr)),s,B.GI,new A.qb(B.aP,s,s,s,new A.cL(o,B.o),s,s,s,s,s,s,s,s,s),B.IL,new A.uf(A.aVn(s,s,B.J,s,s,s,0,s,s,B.i,s,B.ni,s,s,new A.cL(A.aX(12),B.o),s,s,s,B.CL,s)),m,s,B.xs,B.ds,q,!0),B.CP,!1,s)}}
 A.tA.prototype={
 gaFB(){return new A.aqu(new A.abF(this))},
 d6(){var s=0,r=A.t(t.H),q,p=this
@@ -52677,7 +52677,7 @@ if(s==null)s="Terjadi kesalahan saat menghubungi server."
 A.aD(r.h(0,"error_code"))
 this.Z8(r.h(0,"errors"))
 return new A.xy(s)}s=a.f
-return new A.xy(s==null?"Tidak dapat terhubung ke server Family Finance.":s)},
+return new A.xy(s==null?"Tidak dapat terhubung ke server OmahKas.":s)},
 Z8(a){var s
 if(!t.f.b(a))return null
 s=A.w(t.N,t.yp)
@@ -52892,7 +52892,7 @@ H(a){var s,r,q,p,o=this,n=null,m=o.gfj(),l=m.bC($.Du(),t.Fu)
 m=m.bC($.ea(),t.W).b
 s=m==null?n:m.geV()
 r=A.B(a)
-m=A.kV(A.b([A.iL(n,n,B.M6,n,n,o.w?n:o.gauh(),n,n,"Sinkronisasi Ulang Penuh (Bootstrap)")],t.p),n,B.a2q,n)
+m=A.kV(A.b([A.iL(n,n,B.M6,n,n,o.w?n:o.gauh(),n,n,"Sinkronisasi Ulang Penuh (Bootstrap)")],t.p),n,B.a2p,n)
 q=o.w
 p=q?n:o.gauk()
 p=A.iT(!0,new A.aI(B.ae,A.ahM(B.LW,A.ac(q?"Menyinkronkan...":"Sinkronkan Sekarang",n,n,n,n,n,n,n,n,n),p),n),B.Z,!0)
@@ -53944,7 +53944,7 @@ A.fx(o).fQ("/onboarding-family",null)}else{o.toString
 A.fx(o).fQ("/home",null)}}case 1:return A.q(q,r)}})
 return A.r($async$CB,r)},
 H(a){var s,r,q=this,p=null,o=q.gfj().bC($.ea(),t.W),n=A.B(a).ok,m=t.p
-n=A.b([A.dB(A.EE(A.aX(20),A.b0n("assets/images/logo.png",B.oC,76,76),B.bI),p,p),B.an,A.ac("Family Finance",p,p,p,p,p,n.e,B.c_,p,p),B.cQ,A.ac("Kelola keuangan keluarga secara kolaboratif & aman",p,p,p,p,p,n.z,B.c_,p,p),B.Xu],m)
+n=A.b([A.dB(A.EE(A.aX(20),A.b0n("assets/images/logo.png",B.oC,76,76),B.bI),p,p),B.an,A.ac("OmahKas",p,p,p,p,p,n.e,B.c_,p,p),B.cQ,A.ac("Kelola keuangan keluarga secara kolaboratif & aman",p,p,p,p,p,n.z,B.c_,p,p),B.Xu],m)
 s=o.d
 if(s!=null){r=A.aX(12)
 B.b.L(n,A.b([A.bT(p,A.ac(s,p,p,p,p,p,B.CK,p,p,p),B.m,p,p,new A.br(B.kL,p,p,r,p,p,B.I),p,p,p,p,B.dx,p,p,p),B.an],m))}n.push(A.lJ(!1,q.x,B.qF,p,B.a4E,B.jD,1,!1,p,p,p,new A.aKu()))
@@ -54989,7 +54989,7 @@ l3(a,b){var s=null,r=b.bC($.aZ5().$1(this.e),t.zI),q=A.B(a)
 return A.jJ(A.kV(A.b([A.aZr(r,new A.aAJ(this,a,b),new A.aAK(),t.ta,t.l7)],t.p),s,B.a2K,s),A.nE(r,new A.aAL(q),new A.aAM(this,b),new A.aAN(),!1,!0,!1),s,s)}}
 A.aAF.prototype={
 $1(a){var s=null
-return A.DC(A.b([A.iZ(!1,B.jG,s,s,s,s,s,s,new A.aAD(a),s,s),A.nW(!1,B.a2i,s,s,s,s,s,s,new A.aAE(a),s,A.aVn(s,s,B.ac,s,s,s,s,s,s,s,s,s,s,s,s,s,s,s,s,s))],t.p),B.a2n,B.a2o)},
+return A.DC(A.b([A.iZ(!1,B.jG,s,s,s,s,s,s,new A.aAD(a),s,s),A.nW(!1,B.a2i,s,s,s,s,s,s,new A.aAE(a),s,A.aVn(s,s,B.ac,s,s,s,s,s,s,s,s,s,s,s,s,s,s,s,s,s))],t.p),B.a2m,B.a2n)},
 $S:161}
 A.aAD.prototype={
 $0(){return A.f0(this.a,!1).i2(!1)},
@@ -55982,7 +55982,7 @@ return A.dB(A.oX(A.c4(n,B.q,B.n,B.al),r,B.M,B.fM,B.e8,B.a3),r,r)}}
 A.iG.prototype={
 H(a){var s=null,r=A.B(a).ok,q=t.p
 r=A.b([A.bT(s,B.Mb,B.m,s,s,new A.br(A.jX(a,B.ac),s,s,s,s,s,B.cg),s,60,s,s,s,s,s,60),B.a2,A.ac("Terjadi Kesalahan",s,s,s,s,s,r.w,s,s,s),B.aK,A.ac(this.c,s,s,s,s,s,r.z,B.c_,s,s)],q)
-B.b.L(r,A.b([B.an,A.bf_(B.m0,B.a2p,this.d)],q))
+B.b.L(r,A.b([B.an,A.bf_(B.m0,B.a2o,this.d)],q))
 return A.dB(A.oX(A.c4(r,B.q,B.n,B.al),s,B.M,B.fM,B.e8,B.a3),s,s)}}
 A.oY.prototype={
 H(a){return A.uU(new A.ayl(),this.c,null,B.SB,B.a3,new A.aym(),!0)}}
@@ -116534,8 +116534,8 @@ B.Kh=new A.um(B.xb,null,0.4,B.Oo)
 B.lQ=new A.U1(0,"tight")
 B.b2=new A.U1(1,"loose")
 B.T=new A.AS(2,"ellipsis")
-B.a2m=new A.bh("Family Finance",null,null,null,null,null,B.T,null,1,null,null)
-B.Ki=new A.eI(1,B.b2,B.a2m,null)
+B.a2q=new A.bh("OmahKas",null,null,null,null,null,B.T,null,1,null,null)
+B.Ki=new A.eI(1,B.b2,B.a2q,null)
 B.Xv=new A.d9(null,38,null,null)
 B.Kj=new A.eI(1,B.b2,B.Xv,null)
 B.Kk=new A.yD(null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
@@ -118962,10 +118962,10 @@ B.a2h=new A.bh("Undang",null,null,null,null,null,null,null,null,null,null)
 B.a2i=new A.bh("Hapus & Buat Reversal",null,null,null,null,null,null,null,null,null,null)
 B.a2j=new A.bh("Nanti",null,null,null,null,null,null,null,null,null,null)
 B.a2k=new A.bh("Kelola",null,null,null,null,null,null,null,null,null,null)
-B.a2n=new A.bh("Menghapus transaksi ini akan membuat entri pembalik (Reversal Entry) pada buku besar dan memulihkan saldo rekening secara otomatis.",null,null,null,null,null,null,null,null,null,null)
-B.a2o=new A.bh("Hapus Transaksi & Buat Reversal?",null,null,null,null,null,null,null,null,null,null)
-B.a2p=new A.bh("Coba Lagi",null,null,null,null,null,null,null,null,null,null)
-B.a2q=new A.bh("Pusat Sinkronisasi & Konflik",null,null,null,null,null,null,null,null,null,null)
+B.a2m=new A.bh("Menghapus transaksi ini akan membuat entri pembalik (Reversal Entry) pada buku besar dan memulihkan saldo rekening secara otomatis.",null,null,null,null,null,null,null,null,null,null)
+B.a2n=new A.bh("Hapus Transaksi & Buat Reversal?",null,null,null,null,null,null,null,null,null,null)
+B.a2o=new A.bh("Coba Lagi",null,null,null,null,null,null,null,null,null,null)
+B.a2p=new A.bh("Pusat Sinkronisasi & Konflik",null,null,null,null,null,null,null,null,null,null)
 B.a2r=new A.bh("Tambah Rekening",null,null,null,null,null,null,null,null,null,null)
 B.jG=new A.bh("Batal",null,null,null,null,null,null,null,null,null,null)
 B.Z1=new A.z(!0,B.a1,null,null,null,null,13,B.a6,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)

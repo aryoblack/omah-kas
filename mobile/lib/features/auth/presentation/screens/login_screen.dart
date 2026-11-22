@@ -79,7 +79,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     Text(
-                      'Family Finance',
+                      'OmahKas',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.headlineMedium,
                     ),

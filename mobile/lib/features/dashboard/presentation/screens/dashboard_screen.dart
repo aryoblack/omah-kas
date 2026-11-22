@@ -81,7 +81,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(width: AppSpacing.sm + 2),
             const Flexible(
               child: Text(
-                'Family Finance',
+                'OmahKas',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

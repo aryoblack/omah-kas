@@ -147,7 +147,7 @@ class ApiClient {
     }
 
     return AppException(
-      message: e.message ?? 'Tidak dapat terhubung ke server Family Finance.',
+      message: e.message ?? 'Tidak dapat terhubung ke server OmahKas.',
       errorCode: 'NETWORK_ERROR',
       statusCode: statusCode,
     );
