@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/utils/thousands_separator_formatter.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../dashboard/presentation/screens/dashboard_screen.dart';
@@ -33,6 +36,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   DateTime _selectedDate = DateTime.now();
   bool _isSubmitting = false;
   String? _errorMessage;
+  XFile? _pickedReceipt;
 
   @override
   void dispose() {
@@ -109,21 +113,33 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       final selectedCategory =
           categories.where((c) => c.id == categoryId).firstOrNull;
 
-      await ref.read(transactionRepositoryProvider).createTransaction(
-            familyId: family.id,
-            type: _selectedType,
-            visibility: _selectedVisibility,
-            walletId: walletId,
-            walletName: selectedWallet?.name,
-            destinationWalletId: _selectedDestinationWalletId,
-            destinationWalletName: destWallet?.name,
-            categoryId: categoryId,
-            categoryName: selectedCategory?.name,
-            amountDecimal: amountDecimal,
-            transactionDate: _selectedDate.toIso8601String(),
-            description: _descriptionController.text.trim(),
-            notes: _notesController.text.trim(),
-          );
+      final createdTx =
+          await ref.read(transactionRepositoryProvider).createTransaction(
+                familyId: family.id,
+                type: _selectedType,
+                visibility: _selectedVisibility,
+                walletId: walletId,
+                walletName: selectedWallet?.name,
+                destinationWalletId: _selectedDestinationWalletId,
+                destinationWalletName: destWallet?.name,
+                categoryId: categoryId,
+                categoryName: selectedCategory?.name,
+                amountDecimal: amountDecimal,
+                transactionDate: _selectedDate.toIso8601String(),
+                description: _descriptionController.text.trim(),
+                notes: _notesController.text.trim(),
+              );
+
+      if (_pickedReceipt != null && !kIsWeb) {
+        try {
+          await ref.read(transactionRepositoryProvider).uploadAttachment(
+                transactionUuid: createdTx.uuid,
+                filePath: _pickedReceipt!.path,
+              );
+        } catch (_) {
+          // Transaction is already saved; ignore optional receipt upload failure
+        }
+      }
 
       ref.invalidate(dashboardSummaryProvider);
       ref.invalidate(transactionsListProvider);
@@ -136,6 +152,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       _amountController.clear();
       _descriptionController.clear();
       _notesController.clear();
+      setState(() => _pickedReceipt = null);
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -257,6 +274,9 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                       key: const Key('tx_amount_field'),
                       controller: _amountController,
                       keyboardType: TextInputType.number,
+                      inputFormatters: const [
+                        ThousandsSeparatorInputFormatter(),
+                      ],
                       style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
@@ -282,11 +302,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                       child: Row(
                         children: [
                           for (final preset in const [
-                            ('50rb', '50000'),
-                            ('100rb', '100000'),
-                            ('250rb', '250000'),
-                            ('500rb', '500000'),
-                            ('1jt', '1000000'),
+                            ('50rb', '50.000'),
+                            ('100rb', '100.000'),
+                            ('250rb', '250.000'),
+                            ('500rb', '500.000'),
+                            ('1jt', '1.000.000'),
                           ])
                             Padding(
                               padding: const EdgeInsets.only(right: 8),
@@ -438,6 +458,45 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                     labelText: 'Catatan Tambahan (Opsional)',
                   ),
                 ),
+                if (!kIsWeb) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceOf(context),
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                      border: Border.all(color: AppColors.borderOf(context)),
+                    ),
+                    child: ListTile(
+                      leading: const Icon(Icons.receipt_outlined),
+                      title: Text(
+                        _pickedReceipt == null
+                            ? 'Lampirkan Foto Struk (Opsional)'
+                            : 'Struk dipilih: ${_pickedReceipt!.name}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: _pickedReceipt != null
+                          ? IconButton(
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () =>
+                                  setState(() => _pickedReceipt = null),
+                            )
+                          : TextButton(
+                              onPressed: () async {
+                                final picker = ImagePicker();
+                                final file = await picker.pickImage(
+                                  source: ImageSource.gallery,
+                                  imageQuality: 80,
+                                );
+                                if (file != null && mounted) {
+                                  setState(() => _pickedReceipt = file);
+                                }
+                              },
+                              child: const Text('Pilih'),
+                            ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.xl),
                 PrimaryButton(
                   key: const Key('tx_submit_button'),

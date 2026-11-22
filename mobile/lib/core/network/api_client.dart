@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -7,16 +8,20 @@ import '../security/secure_storage_service.dart';
 class ApiClient {
   final Dio dio;
   final SecureStorageDataSource secureStorage;
+  final void Function()? onUnauthorized;
 
   ApiClient({
     required this.dio,
     required this.secureStorage,
+    this.onUnauthorized,
   }) {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           options.headers['Accept'] = 'application/json';
-          options.headers['Content-Type'] = 'application/json';
+          if (options.data is! FormData) {
+            options.headers['Content-Type'] = 'application/json';
+          }
 
           final token = await secureStorage.getAccessToken();
           if (token != null && token.isNotEmpty) {
@@ -40,6 +45,20 @@ class ApiClient {
           }
 
           handler.next(options);
+        },
+        onError: (error, handler) async {
+          final statusCode = error.response?.statusCode;
+          final path = error.requestOptions.path;
+          final isAuthEndpoint = path.contains('auth/login') ||
+              path.contains('auth/register') ||
+              path.contains('auth/forgot-password') ||
+              path.contains('auth/reset-password');
+          if (statusCode == 401 && !isAuthEndpoint) {
+            await secureStorage.clearAccessToken();
+            await secureStorage.clearActiveFamilyId();
+            onUnauthorized?.call();
+          }
+          handler.next(error);
         },
       ),
     );
@@ -106,6 +125,45 @@ class ApiClient {
         options: Options(headers: headers),
       );
       return _unwrapResponse(response);
+    } on DioException catch (e) {
+      throw _mapDioException(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> postMultipart(
+    String path, {
+    required String fieldName,
+    required String filePath,
+    String? fileName,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        fieldName: await MultipartFile.fromFile(
+          filePath,
+          filename: fileName,
+        ),
+      });
+      final response = await dio.post<Map<String, dynamic>>(
+        _normalizePath(path),
+        data: formData,
+      );
+      return _unwrapResponse(response);
+    } on DioException catch (e) {
+      throw _mapDioException(e);
+    }
+  }
+
+  Future<List<int>> downloadBytes(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    try {
+      final response = await dio.get<List<int>>(
+        _normalizePath(path),
+        queryParameters: queryParameters,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      return response.data ?? const <int>[];
     } on DioException catch (e) {
       throw _mapDioException(e);
     }
@@ -188,9 +246,22 @@ final dioProvider = Provider<Dio>((ref) {
   );
 });
 
+final sessionExpiredControllerProvider =
+    Provider<StreamController<void>>((ref) {
+  final controller = StreamController<void>.broadcast();
+  ref.onDispose(controller.close);
+  return controller;
+});
+
 final apiClientProvider = Provider<ApiClient>((ref) {
+  final sessionExpired = ref.watch(sessionExpiredControllerProvider);
   return ApiClient(
     dio: ref.watch(dioProvider),
     secureStorage: ref.watch(secureStorageProvider),
+    onUnauthorized: () {
+      if (!sessionExpired.isClosed) {
+        sessionExpired.add(null);
+      }
+    },
   );
 });

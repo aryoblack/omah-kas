@@ -1,44 +1,137 @@
+import 'dart:io';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/money_formatter.dart';
+import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../../shared/widgets/income_expense_card.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 
+class ReportPeriodNotifier extends Notifier<String> {
+  @override
+  String build() => 'this_month';
+
+  void setPeriod(String period) => state = period;
+}
+
+final reportPeriodProvider = NotifierProvider<ReportPeriodNotifier, String>(
+  ReportPeriodNotifier.new,
+);
+
 final reportsPayloadProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
   final family = ref.watch(authNotifierProvider).activeFamily;
+  final period = ref.watch(reportPeriodProvider);
   if (family == null) {
     return <String, dynamic>{};
   }
   final api = ref.watch(apiClientProvider);
-  final summaryResp = await api.get('/reports/summary');
-  final cashflowResp = await api.get('/reports/income-expense');
-  final categoriesResp = await api.get('/reports/categories');
+  final query = {'period': period};
+  final summaryResp = await api.get('/reports/summary', queryParameters: query);
+  final cashflowResp =
+      await api.get('/reports/income-expense', queryParameters: query);
+  final categoriesResp =
+      await api.get('/reports/categories', queryParameters: query);
+  Map<String, dynamic> membersData = <String, dynamic>{};
+  try {
+    final membersResp =
+        await api.get('/reports/members', queryParameters: query);
+    membersData = (membersResp['data'] as Map<String, dynamic>?) ??
+        <String, dynamic>{};
+  } catch (_) {
+    membersData = <String, dynamic>{};
+  }
 
   return {
     'summary': summaryResp['data'] ?? <String, dynamic>{},
     'cashflow': cashflowResp['data'] ?? <String, dynamic>{},
     'categories': categoriesResp['data'] ?? <String, dynamic>{},
+    'members': membersData,
   };
 });
 
 class ReportsScreen extends ConsumerWidget {
   const ReportsScreen({super.key});
 
+  Future<void> _exportReport(
+    BuildContext context,
+    WidgetRef ref, {
+    required String format,
+    required String period,
+  }) async {
+    try {
+      final path =
+          format == 'pdf' ? '/reports/export/pdf' : '/reports/export/excel';
+      final bytes = await ref
+          .read(apiClientProvider)
+          .downloadBytes(path, queryParameters: {'period': period});
+      if (bytes.isEmpty) {
+        throw Exception('File laporan kosong.');
+      }
+
+      String savedLocation = '${bytes.length} bytes';
+      if (!kIsWeb) {
+        final dir = await getApplicationDocumentsDirectory();
+        final ext = format == 'pdf' ? 'pdf' : 'csv';
+        final file = File(
+          '${dir.path}/omahkas-laporan-$period-${DateTime.now().millisecondsSinceEpoch}.$ext',
+        );
+        await file.writeAsBytes(bytes, flush: true);
+        savedLocation = file.path;
+      }
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Laporan ${format.toUpperCase()} berhasil diunduh ($savedLocation).',
+            ),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal mengunduh laporan: $e'),
+            backgroundColor: AppColors.expense,
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final reportsAsync = ref.watch(reportsPayloadProvider);
+    final activePeriod = ref.watch(reportPeriodProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Laporan & Analitik'),
         actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Export Laporan',
+            icon: const Icon(Icons.download_rounded),
+            onSelected: (format) => _exportReport(
+              context,
+              ref,
+              format: format,
+              period: activePeriod,
+            ),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'pdf', child: Text('Export PDF')),
+              PopupMenuItem(value: 'excel', child: Text('Export Excel / CSV')),
+            ],
+          ),
           IconButton(
             tooltip: 'Muat Ulang',
             icon: const Icon(Icons.refresh_rounded),
@@ -46,7 +139,49 @@ class ReportsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: reportsAsync.when(
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Column(
+              children: [
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      AppFilterChip(
+                        label: 'Bulan Ini',
+                        selected: activePeriod == 'this_month',
+                        onSelected: () => ref
+                            .read(reportPeriodProvider.notifier)
+                            .setPeriod('this_month'),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      AppFilterChip(
+                        label: 'Bulan Lalu',
+                        selected: activePeriod == 'last_month',
+                        onSelected: () => ref
+                            .read(reportPeriodProvider.notifier)
+                            .setPeriod('last_month'),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      AppFilterChip(
+                        label: 'Tahun Ini',
+                        selected: activePeriod == 'this_year',
+                        onSelected: () => ref
+                            .read(reportPeriodProvider.notifier)
+                            .setPeriod('this_year'),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: reportsAsync.when(
         loading: () => const Padding(
           padding: AppSpacing.screenPadding,
           child: SkeletonLoadingList(itemCount: 4),
@@ -255,9 +390,68 @@ class ReportsScreen extends ConsumerWidget {
                     ),
                   );
                 }),
+              Builder(
+                builder: (context) {
+                  final membersMap =
+                      (payload['members'] as Map<String, dynamic>?) ??
+                      <String, dynamic>{};
+                  final membersRaw = membersMap['members'];
+                  final membersList = membersRaw is List
+                      ? membersRaw.whereType<Map<String, dynamic>>().toList()
+                      : const <Map<String, dynamic>>[];
+                  if (membersList.isEmpty) {
+                    return const SizedBox.shrink();
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: AppSpacing.lg),
+                      Text(
+                        'Rincian per Anggota Keluarga',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      ...membersList.map((m) {
+                        final name =
+                            (m['member_name'] ?? m['name'] ?? 'Anggota')
+                                .toString();
+                        final inc = (m['total_income'] ?? '0.00').toString();
+                        final exp = (m['total_expense'] ?? '0.00').toString();
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: AppColors.softTint(
+                                context,
+                                AppColors.primaryOf(context),
+                              ),
+                              child: Icon(
+                                Icons.person_outline_rounded,
+                                color: AppColors.primaryOf(context),
+                                size: 20,
+                              ),
+                            ),
+                            title: Text(name),
+                            subtitle: Text(
+                              'Masuk: ${MoneyFormatter.formatIdr(inc)} • Keluar: ${MoneyFormatter.formatIdr(exp)}',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  );
+                },
+              ),
             ],
           );
         },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

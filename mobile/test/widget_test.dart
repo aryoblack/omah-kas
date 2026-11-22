@@ -9,6 +9,7 @@ import 'package:family_finance/core/sync/sync_engine.dart';
 import 'package:family_finance/core/theme/app_colors.dart';
 import 'package:family_finance/core/theme/app_theme.dart';
 import 'package:family_finance/core/utils/money_formatter.dart';
+import 'package:family_finance/core/utils/thousands_separator_formatter.dart';
 import 'package:family_finance/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:family_finance/features/auth/domain/entities/user_entity.dart';
 import 'package:family_finance/features/auth/domain/repositories/auth_repository.dart';
@@ -178,6 +179,14 @@ void main() {
       expect(
         MoneyFormatter.formatIdr('6000000.00', showSign: true),
         '+Rp 6.000.000',
+      );
+      expect(
+        ThousandsSeparatorInputFormatter.formatDigits('1500000'),
+        '1.500.000',
+      );
+      expect(
+        ThousandsSeparatorInputFormatter.formatDigits('00075000'),
+        '75.000',
       );
     });
 

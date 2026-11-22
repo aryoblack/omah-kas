@@ -17,6 +17,9 @@ class TransactionRepository {
     required int familyId,
     String? type,
     String? search,
+    String? dateFrom,
+    String? dateTo,
+    int? walletId,
   }) async {
     try {
       final response = await apiClient.get(
@@ -26,6 +29,9 @@ class TransactionRepository {
           if (type != null && type.isNotEmpty) 'type': type,
           if (search != null && search.trim().isNotEmpty)
             'search': search.trim(),
+          if (dateFrom != null && dateFrom.isNotEmpty) 'date_from': dateFrom,
+          if (dateTo != null && dateTo.isNotEmpty) 'date_to': dateTo,
+          if (walletId != null) 'wallet_id': walletId,
         },
       );
       final rawList = response['data'];
@@ -163,6 +169,18 @@ class TransactionRepository {
   Future<void> deleteTransaction(String uuid) async {
     await apiClient.delete('/transactions/$uuid');
     await localDb.deleteLocalTransaction(uuid);
+  }
+
+  Future<Map<String, dynamic>> uploadAttachment({
+    required String transactionUuid,
+    required String filePath,
+  }) async {
+    final response = await apiClient.postMultipart(
+      '/transactions/$transactionUuid/attachments',
+      fieldName: 'file',
+      filePath: filePath,
+    );
+    return (response['data'] as Map<String, dynamic>?) ?? <String, dynamic>{};
   }
 }
 

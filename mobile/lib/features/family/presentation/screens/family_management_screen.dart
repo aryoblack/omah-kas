@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/security/biometric_lock_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/theme_mode_provider.dart';
 import '../../../../core/update/app_update_dialog.dart';
 import '../../../../core/update/app_update_service.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
@@ -143,6 +146,173 @@ class FamilyManagementScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _showEditFamilyNameDialog(
+    BuildContext context,
+    WidgetRef ref,
+    int familyId,
+    String currentName,
+  ) async {
+    final ctrl = TextEditingController(text: currentName);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Nama Keluarga'),
+        content: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(labelText: 'Nama Keluarga'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              if (ctrl.text.trim().isEmpty) {
+                return;
+              }
+              await ref.read(apiClientProvider).put(
+                '/families/$familyId',
+                data: {'name': ctrl.text.trim()},
+              );
+              if (ctx.mounted) {
+                Navigator.of(ctx).pop(true);
+              }
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true) {
+      await ref.read(authNotifierProvider.notifier).checkSession();
+      ref.invalidate(dashboardSummaryProvider);
+    }
+  }
+
+  Future<void> _showManageMemberDialog(
+    BuildContext context,
+    WidgetRef ref,
+    int familyId,
+    Map<String, dynamic> member,
+  ) async {
+    final memberId = member['id'];
+    final userMap =
+        (member['user'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final memberName = (userMap['name'] ?? 'Anggota').toString();
+    String selectedRole = (member['role_slug'] ?? 'member').toString();
+    if (selectedRole == 'owner') {
+      return;
+    }
+
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('Kelola $memberName'),
+          content: DropdownButtonFormField<String>(
+            initialValue: selectedRole,
+            decoration: const InputDecoration(labelText: 'Peran Anggota'),
+            items: const [
+              DropdownMenuItem(value: 'admin', child: Text('Admin')),
+              DropdownMenuItem(value: 'member', child: Text('Member')),
+              DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
+            ],
+            onChanged: (v) {
+              if (v != null) {
+                setDialogState(() => selectedRole = v);
+              }
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('remove'),
+              style: TextButton.styleFrom(foregroundColor: AppColors.expense),
+              child: const Text('Keluarkan'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop('save'),
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (action == 'save') {
+      await ref.read(apiClientProvider).put(
+        '/families/$familyId/members/$memberId',
+        data: {'role_slug': selectedRole},
+      );
+      ref.invalidate(familyMembersProvider);
+    } else if (action == 'remove' && context.mounted) {
+      final confirmed = await ConfirmationDialog.show(
+        context,
+        title: 'Keluarkan Anggota?',
+        message: '$memberName akan dikeluarkan dari keluarga ini.',
+        confirmLabel: 'Keluarkan',
+        cancelLabel: 'Batal',
+        isDestructive: true,
+      );
+      if (confirmed) {
+        await ref
+            .read(apiClientProvider)
+            .delete('/families/$familyId/members/$memberId');
+        ref.invalidate(familyMembersProvider);
+      }
+    }
+  }
+
+  Future<void> _showEditProfileDialog(
+    BuildContext context,
+    WidgetRef ref,
+    String currentName,
+  ) async {
+    final nameCtrl = TextEditingController(text: currentName);
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Profil'),
+        content: TextField(
+          controller: nameCtrl,
+          decoration: const InputDecoration(
+            labelText: 'Nama Lengkap',
+            prefixIcon: Icon(Icons.person_outline_rounded),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              if (nameCtrl.text.trim().isEmpty) {
+                return;
+              }
+              await ref.read(apiClientProvider).put(
+                '/auth/profile',
+                data: {'name': nameCtrl.text.trim()},
+              );
+              if (ctx.mounted) {
+                Navigator.of(ctx).pop(true);
+              }
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+
+    if (updated == true) {
+      await ref.read(authNotifierProvider.notifier).checkSession();
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authNotifierProvider);
@@ -239,6 +409,15 @@ class FamilyManagementScreen extends ConsumerWidget {
                       _RoleBadge(
                         roleSlug: activeFamily?.roleSlug ?? 'member',
                       ),
+                      IconButton(
+                        tooltip: 'Edit Profil',
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        onPressed: () => _showEditProfileDialog(
+                          context,
+                          ref,
+                          user?.name ?? '',
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -294,6 +473,19 @@ class FamilyManagementScreen extends ConsumerWidget {
                           'Peran: ${fam.roleSlug.toUpperCase()} • ${fam.currencyCode}',
                           style: theme.textTheme.bodySmall,
                         ),
+                        trailing: fam.roleSlug == 'owner'
+                            ? IconButton(
+                                tooltip: 'Edit Nama Keluarga',
+                                icon:
+                                    const Icon(Icons.edit_outlined, size: 18),
+                                onPressed: () => _showEditFamilyNameDialog(
+                                  context,
+                                  ref,
+                                  fam.id,
+                                  fam.name,
+                                ),
+                              )
+                            : null,
                         onTap: isSelected
                             ? null
                             : () async {
@@ -397,6 +589,22 @@ class FamilyManagementScreen extends ConsumerWidget {
                             ),
                             const SizedBox(width: AppSpacing.sm),
                             _RoleBadge(roleSlug: roleSlug),
+                            if (activeFamily != null &&
+                                activeFamily.roleSlug == 'owner' &&
+                                roleSlug != 'owner')
+                              IconButton(
+                                tooltip: 'Kelola Anggota',
+                                icon: const Icon(
+                                  Icons.more_vert_rounded,
+                                  size: 18,
+                                ),
+                                onPressed: () => _showManageMemberDialog(
+                                  context,
+                                  ref,
+                                  activeFamily.id,
+                                  m,
+                                ),
+                              ),
                           ],
                         ),
                       );
@@ -404,13 +612,150 @@ class FamilyManagementScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
-                const SectionHeader(title: 'Aplikasi & Pembaruan'),
+                const SectionHeader(title: 'Tampilan & Aplikasi'),
+                const SizedBox(height: AppSpacing.sm),
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    border: Border.all(color: AppColors.borderOf(context)),
+                    boxShadow: AppSpacing.subtleCardShadow(context),
+                  ),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: AppColors.softTint(
+                        context,
+                        AppColors.secondary,
+                      ),
+                      child: const Icon(
+                        Icons.history_rounded,
+                        color: AppColors.secondary,
+                        size: 20,
+                      ),
+                    ),
+                    title: const Text('Riwayat Edit & Hapus'),
+                    subtitle: const Text(
+                      'Audit log perubahan & penghapusan data keluarga',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push('/activity-logs'),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                _ThemeModeSelectorCard(),
+                const SizedBox(height: AppSpacing.sm),
+                _BiometricLockCard(),
                 const SizedBox(height: AppSpacing.sm),
                 _AppUpdateCard(),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ThemeModeSelectorCard extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(themeModeProvider);
+    final primary = AppColors.primaryOf(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        border: Border.all(color: AppColors.borderOf(context)),
+        boxShadow: AppSpacing.subtleCardShadow(context),
+      ),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: AppColors.softTint(context, primary),
+                child: Icon(Icons.dark_mode_outlined, color: primary, size: 18),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              const Expanded(
+                child: Text(
+                  'Tema Tampilan',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.sm,
+            children: [
+              AppFilterChip(
+                label: 'Sistem',
+                selected: current == ThemeMode.system,
+                onSelected: () => ref
+                    .read(themeModeProvider.notifier)
+                    .setThemeMode(ThemeMode.system),
+              ),
+              AppFilterChip(
+                label: 'Terang',
+                icon: Icons.light_mode_outlined,
+                selected: current == ThemeMode.light,
+                onSelected: () => ref
+                    .read(themeModeProvider.notifier)
+                    .setThemeMode(ThemeMode.light),
+              ),
+              AppFilterChip(
+                label: 'Gelap',
+                icon: Icons.dark_mode_outlined,
+                selected: current == ThemeMode.dark,
+                onSelected: () => ref
+                    .read(themeModeProvider.notifier)
+                    .setThemeMode(ThemeMode.dark),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BiometricLockCard extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(biometricLockEnabledProvider);
+    final primary = AppColors.primaryOf(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        border: Border.all(color: AppColors.borderOf(context)),
+        boxShadow: AppSpacing.subtleCardShadow(context),
+      ),
+      child: SwitchListTile(
+        secondary: CircleAvatar(
+          backgroundColor: AppColors.softTint(context, primary),
+          child: Icon(Icons.fingerprint_rounded, color: primary, size: 20),
+        ),
+        title: const Text('Kunci Biometrik'),
+        subtitle: const Text('Sidik jari / Face ID saat membuka aplikasi'),
+        value: enabled,
+        onChanged: (val) async {
+          final ok =
+              await ref.read(biometricLockEnabledProvider.notifier).toggle(val);
+          if (!ok && context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Kunci biometrik tidak tersedia atau verifikasi dibatalkan.',
+                ),
+              ),
+            );
+          }
+        },
       ),
     );
   }

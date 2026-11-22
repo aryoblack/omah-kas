@@ -120,6 +120,278 @@ class FinancialPlanningService
     }
 
     /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateSavingsGoal(
+        User $actor,
+        Family $family,
+        SavingsGoal $goal,
+        array $data,
+        ?Request $request = null
+    ): SavingsGoal {
+        return DB::transaction(function () use ($actor, $family, $goal, $data, $request): SavingsGoal {
+            $oldValues = [
+                'name' => $goal->name,
+                'target_amount' => (string) $goal->target_amount,
+                'status' => $goal->status,
+            ];
+
+            $updates = [
+                'revision' => $goal->revision + 1,
+            ];
+            if (array_key_exists('name', $data)) {
+                $updates['name'] = trim((string) $data['name']);
+            }
+            if (array_key_exists('target_amount', $data)) {
+                $updates['target_amount'] = $this->math->assertPositive((string) $data['target_amount']);
+            }
+            if (array_key_exists('target_date', $data)) {
+                $updates['target_date'] = $data['target_date'];
+            }
+            if (array_key_exists('color', $data)) {
+                $updates['color'] = $data['color'];
+            }
+            if (array_key_exists('icon', $data)) {
+                $updates['icon'] = $data['icon'];
+            }
+            if (array_key_exists('status', $data)) {
+                $updates['status'] = $data['status'];
+            }
+
+            $goal->forceFill($updates)->save();
+
+            $this->auditLog->record(
+                action: 'savings_goal.updated',
+                auditable: $goal,
+                user: $actor,
+                family: $family,
+                oldValues: $oldValues,
+                newValues: [
+                    'name' => $goal->name,
+                    'target_amount' => (string) $goal->target_amount,
+                    'status' => $goal->status,
+                ],
+                request: $request
+            );
+
+            return $goal->fresh(['linkedWallet', 'createdBy', 'entries']);
+        });
+    }
+
+    public function deleteSavingsGoal(
+        User $actor,
+        Family $family,
+        SavingsGoal $goal,
+        ?Request $request = null
+    ): void {
+        DB::transaction(function () use ($actor, $family, $goal, $request): void {
+            $oldValues = [
+                'name' => $goal->name,
+                'target_amount' => (string) $goal->target_amount,
+                'current_amount' => (string) $goal->current_amount,
+            ];
+
+            $goal->delete();
+
+            $this->auditLog->record(
+                action: 'savings_goal.deleted',
+                auditable: $goal,
+                user: $actor,
+                family: $family,
+                oldValues: $oldValues,
+                request: $request
+            );
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateDebt(
+        User $actor,
+        Family $family,
+        Debt $debt,
+        array $data,
+        ?Request $request = null
+    ): Debt {
+        return DB::transaction(function () use ($actor, $family, $debt, $data, $request): Debt {
+            $oldValues = [
+                'counterparty_name' => $debt->counterparty_name,
+                'principal_amount' => (string) $debt->principal_amount,
+                'status' => $debt->status,
+            ];
+
+            $updates = [
+                'revision' => $debt->revision + 1,
+            ];
+            if (array_key_exists('counterparty_name', $data)) {
+                $updates['counterparty_name'] = trim((string) $data['counterparty_name']);
+            }
+            if (array_key_exists('counterparty_contact', $data)) {
+                $updates['counterparty_contact'] = $data['counterparty_contact'];
+            }
+            if (array_key_exists('principal_amount', $data)) {
+                $newPrincipal = $this->math->assertPositive((string) $data['principal_amount']);
+                $updates['principal_amount'] = $newPrincipal;
+                $remaining = $this->math->subtract($newPrincipal, (string) $debt->paid_amount);
+                $updates['remaining_amount'] = $this->math->compare($remaining, '0.00') < 0 ? '0.00' : $remaining;
+            }
+            if (array_key_exists('due_date', $data)) {
+                $updates['due_date'] = $data['due_date'];
+            }
+            if (array_key_exists('notes', $data)) {
+                $updates['notes'] = $data['notes'];
+            }
+            if (array_key_exists('status', $data)) {
+                $updates['status'] = $data['status'];
+            }
+
+            $debt->forceFill($updates)->save();
+
+            $this->auditLog->record(
+                action: 'debt.updated',
+                auditable: $debt,
+                user: $actor,
+                family: $family,
+                oldValues: $oldValues,
+                newValues: [
+                    'counterparty_name' => $debt->counterparty_name,
+                    'principal_amount' => (string) $debt->principal_amount,
+                    'status' => $debt->status,
+                ],
+                request: $request
+            );
+
+            return $debt->fresh(['payments']);
+        });
+    }
+
+    public function deleteDebt(
+        User $actor,
+        Family $family,
+        Debt $debt,
+        ?Request $request = null
+    ): void {
+        DB::transaction(function () use ($actor, $family, $debt, $request): void {
+            $oldValues = [
+                'counterparty_name' => $debt->counterparty_name,
+                'principal_amount' => (string) $debt->principal_amount,
+            ];
+
+            $debt->delete();
+
+            $this->auditLog->record(
+                action: 'debt.deleted',
+                auditable: $debt,
+                user: $actor,
+                family: $family,
+                oldValues: $oldValues,
+                request: $request
+            );
+        });
+    }
+
+    public function findBillInFamilyOrFail(Family $family, string|int $identifier): Bill
+    {
+        $query = Bill::query()->forFamily($family);
+
+        $bill = is_numeric($identifier) && ctype_digit((string) $identifier)
+            ? $query->where('id', (int) $identifier)->first()
+            : $query->where('uuid', (string) $identifier)->first();
+
+        if ($bill === null) {
+            throw new BusinessRuleException(
+                message: 'Tagihan rutin tidak ditemukan di keluarga ini.',
+                errorCode: 'BILL_NOT_FOUND',
+                statusCode: 404
+            );
+        }
+
+        return $bill;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateBill(
+        User $actor,
+        Family $family,
+        Bill $bill,
+        array $data,
+        ?Request $request = null
+    ): Bill {
+        return DB::transaction(function () use ($actor, $family, $bill, $data, $request): Bill {
+            $oldValues = [
+                'name' => $bill->name,
+                'amount' => (string) $bill->amount,
+                'is_active' => $bill->is_active,
+            ];
+
+            $updates = [
+                'revision' => $bill->revision + 1,
+            ];
+            if (array_key_exists('name', $data)) {
+                $updates['name'] = trim((string) $data['name']);
+            }
+            if (array_key_exists('amount', $data)) {
+                $updates['amount'] = $this->math->assertPositive((string) $data['amount']);
+            }
+            if (array_key_exists('next_due_date', $data)) {
+                $updates['next_due_date'] = $data['next_due_date'];
+            }
+            if (array_key_exists('frequency', $data)) {
+                $updates['frequency'] = $data['frequency'];
+            }
+            if (array_key_exists('is_active', $data)) {
+                $updates['is_active'] = (bool) $data['is_active'];
+            }
+
+            $bill->forceFill($updates)->save();
+
+            $this->auditLog->record(
+                action: 'bill.updated',
+                auditable: $bill,
+                user: $actor,
+                family: $family,
+                oldValues: $oldValues,
+                newValues: [
+                    'name' => $bill->name,
+                    'amount' => (string) $bill->amount,
+                    'is_active' => $bill->is_active,
+                ],
+                request: $request
+            );
+
+            return $bill->fresh();
+        });
+    }
+
+    public function deleteBill(
+        User $actor,
+        Family $family,
+        Bill $bill,
+        ?Request $request = null
+    ): void {
+        DB::transaction(function () use ($actor, $family, $bill, $request): void {
+            $oldValues = [
+                'name' => $bill->name,
+                'amount' => (string) $bill->amount,
+            ];
+
+            $bill->delete();
+
+            $this->auditLog->record(
+                action: 'bill.deleted',
+                auditable: $bill,
+                user: $actor,
+                family: $family,
+                oldValues: $oldValues,
+                request: $request
+            );
+        });
+    }
+
+    /**
      * Record a traceable savings deposit (`credit`) or withdrawal (`debit`).
      * Business Rule:
      * - If `wallet_id` is provided and differs from `goal->linked_wallet_id` (when linked_wallet_id is set),

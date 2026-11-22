@@ -72,6 +72,50 @@ class BillAndRecurringController extends Controller
         );
     }
 
+    public function updateBill(Request $request, string $billId): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        /** @var Family $family */
+        $family = $request->attributes->get('active_family');
+
+        $bill = $this->planningService->findBillInFamilyOrFail($family, $billId);
+        Gate::forUser($user)->authorize('update', $bill);
+
+        $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:150'],
+            'amount' => ['sometimes', 'required', 'numeric', 'gt:0', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'next_due_date' => ['sometimes', 'required', 'date'],
+            'frequency' => ['nullable', 'string', 'in:monthly,yearly,one_time'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $updated = $this->planningService->updateBill($user, $family, $bill, $validated, $request);
+
+        return ApiResponse::success(
+            data: $updated,
+            message: 'Tagihan rutin berhasil diperbarui.'
+        );
+    }
+
+    public function destroyBill(Request $request, string $billId): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        /** @var Family $family */
+        $family = $request->attributes->get('active_family');
+
+        $bill = $this->planningService->findBillInFamilyOrFail($family, $billId);
+        Gate::forUser($user)->authorize('update', $bill);
+
+        $this->planningService->deleteBill($user, $family, $bill, $request);
+
+        return ApiResponse::success(
+            data: null,
+            message: 'Tagihan rutin berhasil dihapus.'
+        );
+    }
+
     public function indexRecurring(Request $request): JsonResponse
     {
         /** @var User $user */

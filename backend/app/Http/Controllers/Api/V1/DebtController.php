@@ -72,6 +72,51 @@ class DebtController extends Controller
         );
     }
 
+    public function update(Request $request, string $debtId): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        /** @var Family $family */
+        $family = $request->attributes->get('active_family');
+
+        $debt = $this->planningService->findDebtInFamilyOrFail($family, $debtId);
+        Gate::forUser($user)->authorize('update', $debt);
+
+        $validated = $request->validate([
+            'counterparty_name' => ['sometimes', 'required', 'string', 'max:150'],
+            'counterparty_contact' => ['nullable', 'string', 'max:100'],
+            'principal_amount' => ['sometimes', 'required', 'numeric', 'gt:0', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'due_date' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'status' => ['nullable', 'string', 'in:open,partial,settled'],
+        ]);
+
+        $updated = $this->planningService->updateDebt($user, $family, $debt, $validated, $request);
+
+        return ApiResponse::success(
+            data: $this->formatDebt($updated),
+            message: 'Catatan utang/piutang berhasil diperbarui.'
+        );
+    }
+
+    public function destroy(Request $request, string $debtId): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        /** @var Family $family */
+        $family = $request->attributes->get('active_family');
+
+        $debt = $this->planningService->findDebtInFamilyOrFail($family, $debtId);
+        Gate::forUser($user)->authorize('update', $debt);
+
+        $this->planningService->deleteDebt($user, $family, $debt, $request);
+
+        return ApiResponse::success(
+            data: null,
+            message: 'Catatan utang/piutang berhasil dihapus.'
+        );
+    }
+
     public function recordPayment(Request $request, string $debtId): JsonResponse
     {
         /** @var User $user */

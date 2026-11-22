@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../../shared/widgets/state_views.dart';
@@ -21,25 +23,98 @@ final transactionTypeFilterProvider =
   TransactionTypeFilterNotifier.new,
 );
 
+class TransactionSearchNotifier extends Notifier<String> {
+  @override
+  String build() => '';
+
+  void setQuery(String value) => state = value;
+}
+
+final transactionSearchProvider =
+    NotifierProvider<TransactionSearchNotifier, String>(
+  TransactionSearchNotifier.new,
+);
+
+class TransactionDateRangeNotifier extends Notifier<DateTimeRange?> {
+  @override
+  DateTimeRange? build() => null;
+
+  void setRange(DateTimeRange? value) => state = value;
+}
+
+final transactionDateRangeProvider =
+    NotifierProvider<TransactionDateRangeNotifier, DateTimeRange?>(
+  TransactionDateRangeNotifier.new,
+);
+
 final transactionsListProvider =
     FutureProvider.autoDispose<List<TransactionEntity>>((ref) async {
   final family = ref.watch(authNotifierProvider).activeFamily;
   final typeFilter = ref.watch(transactionTypeFilterProvider);
+  final search = ref.watch(transactionSearchProvider);
+  final dateRange = ref.watch(transactionDateRangeProvider);
   if (family == null) {
     return const [];
   }
   return ref.watch(transactionRepositoryProvider).getTransactions(
         familyId: family.id,
         type: typeFilter,
+        search: search,
+        dateFrom: dateRange?.start.toIso8601String().substring(0, 10),
+        dateTo: dateRange?.end.toIso8601String().substring(0, 10),
       );
 });
 
-class TransactionListScreen extends ConsumerWidget {
+class TransactionListScreen extends ConsumerStatefulWidget {
   const TransactionListScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TransactionListScreen> createState() =>
+      _TransactionListScreenState();
+}
+
+class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
+  final _searchController = TextEditingController();
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) {
+        ref.read(transactionSearchProvider.notifier).setQuery(value.trim());
+      }
+    });
+  }
+
+  Future<void> _pickDateRange() async {
+    final current = ref.read(transactionDateRangeProvider);
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 2),
+      initialDateRange: current ??
+          DateTimeRange(
+            start: DateTime(now.year, now.month, 1),
+            end: now,
+          ),
+    );
+    if (picked != null) {
+      ref.read(transactionDateRangeProvider.notifier).setRange(picked);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final activeFilter = ref.watch(transactionTypeFilterProvider);
+    final dateRange = ref.watch(transactionDateRangeProvider);
     final txAsync = ref.watch(transactionsListProvider);
     final family = ref.watch(authNotifierProvider).activeFamily;
 
@@ -47,6 +122,14 @@ class TransactionListScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Riwayat Transaksi'),
         actions: [
+          IconButton(
+            tooltip: 'Filter Tanggal',
+            icon: Icon(
+              Icons.date_range_rounded,
+              color: dateRange != null ? AppColors.primaryOf(context) : null,
+            ),
+            onPressed: _pickDateRange,
+          ),
           IconButton(
             tooltip: 'Muat Ulang',
             icon: const Icon(Icons.refresh_rounded),
@@ -61,6 +144,35 @@ class TransactionListScreen extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 680),
             child: Column(
               children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    AppSpacing.xs,
+                  ),
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: _onSearchChanged,
+                    decoration: InputDecoration(
+                      hintText: 'Cari deskripsi atau catatan transaksi...',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                ref
+                                    .read(transactionSearchProvider.notifier)
+                                    .setQuery('');
+                                setState(() {});
+                              },
+                            )
+                          : null,
+                      isDense: true,
+                    ),
+                  ),
+                ),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(
@@ -103,6 +215,18 @@ class TransactionListScreen extends ConsumerWidget {
                             .read(transactionTypeFilterProvider.notifier)
                             .setFilter('transfer'),
                       ),
+                      if (dateRange != null) ...[
+                        const SizedBox(width: AppSpacing.sm),
+                        AppFilterChip(
+                          label:
+                              '${dateRange.start.toIso8601String().substring(0, 10)} – ${dateRange.end.toIso8601String().substring(0, 10)} ✕',
+                          icon: Icons.calendar_today_rounded,
+                          selected: true,
+                          onSelected: () => ref
+                              .read(transactionDateRangeProvider.notifier)
+                              .setRange(null),
+                        ),
+                      ],
                     ],
                   ),
                 ),

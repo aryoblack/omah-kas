@@ -101,6 +101,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             orElse: () => const SizedBox.shrink(),
           ),
           IconButton(
+            tooltip: 'Anggaran Bulanan',
+            icon: const Icon(Icons.pie_chart_outline_rounded, size: 22),
+            onPressed: () => context.push('/budgets'),
+          ),
+          IconButton(
             tooltip: 'Notifikasi & Perencanaan',
             icon: const Icon(Icons.notifications_outlined, size: 22),
             onPressed: () => context.push('/planning'),

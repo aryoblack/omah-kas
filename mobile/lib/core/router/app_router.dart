@@ -5,7 +5,9 @@ import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/screens/family_onboarding_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
+import '../../features/budgets/presentation/screens/budgets_screen.dart';
 import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
+import '../../features/family/presentation/screens/activity_log_screen.dart';
 import '../../features/family/presentation/screens/family_management_screen.dart';
 import '../../features/reports/presentation/screens/reports_screen.dart';
 import '../../features/transactions/presentation/screens/transaction_detail_screen.dart';
@@ -94,6 +96,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/wallets',
         builder: (context, state) => const WalletsScreen(),
+      ),
+      GoRoute(
+        path: '/budgets',
+        builder: (context, state) => const BudgetsScreen(),
+      ),
+      GoRoute(
+        path: '/activity-logs',
+        builder: (context, state) => const ActivityLogScreen(),
       ),
       GoRoute(
         path: '/sync-center',

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/money_formatter.dart';
+import '../../../../core/utils/thousands_separator_formatter.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/wallet_card.dart';
@@ -140,6 +142,9 @@ class WalletsScreen extends ConsumerWidget {
                     TextField(
                       controller: initialBalanceCtrl,
                       keyboardType: TextInputType.number,
+                      inputFormatters: const [
+                        ThousandsSeparatorInputFormatter(),
+                      ],
                       decoration: const InputDecoration(
                         labelText: 'Saldo Awal (IDR)',
                         prefixText: 'Rp ',
@@ -193,6 +198,194 @@ class WalletsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _showEditWalletDialog(
+    BuildContext context,
+    WidgetRef ref,
+    WalletEntity wallet,
+  ) async {
+    final nameCtrl = TextEditingController(text: wallet.name);
+    final institutionCtrl =
+        TextEditingController(text: wallet.institutionName ?? '');
+    String selectedVisibility = wallet.visibility;
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: AppSpacing.xl,
+              right: AppSpacing.xl,
+              top: AppSpacing.sm,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.xl,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Edit Rekening / Dompet',
+                    style: Theme.of(ctx).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Rekening',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedVisibility,
+                    decoration: const InputDecoration(
+                      labelText: 'Visibilitas Rekening',
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'shared',
+                        child: Text('Bersama Keluarga (Shared)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'private',
+                        child: Text('Pribadi (Private)'),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) {
+                        setModalState(() => selectedVisibility = val);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: institutionCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Bank / Penyedia (Opsional)',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  PrimaryButton(
+                    label: 'Simpan Perubahan',
+                    icon: Icons.check_circle_outline_rounded,
+                    onPressed: () async {
+                      if (nameCtrl.text.trim().isEmpty) {
+                        return;
+                      }
+                      await ref.read(apiClientProvider).put(
+                        '/wallets/${wallet.uuid}',
+                        data: {
+                          'name': nameCtrl.text.trim(),
+                          'visibility': selectedVisibility,
+                          'institution_name': institutionCtrl.text.trim(),
+                        },
+                      );
+                      if (ctx.mounted) {
+                        Navigator.of(ctx).pop(true);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (saved == true) {
+      ref.invalidate(walletsListProvider);
+      ref.invalidate(dashboardSummaryProvider);
+    }
+  }
+
+  Future<void> _confirmDeleteWallet(
+    BuildContext context,
+    WidgetRef ref,
+    WalletEntity wallet,
+  ) async {
+    final confirmed = await ConfirmationDialog.show(
+      context,
+      title: 'Hapus / Arsipkan Rekening?',
+      message: 'Rekening "${wallet.name}" akan dihapus/diarsipkan.',
+      confirmLabel: 'Hapus',
+      cancelLabel: 'Batal',
+      isDestructive: true,
+    );
+    if (!confirmed) {
+      return;
+    }
+    await ref.read(apiClientProvider).delete('/wallets/${wallet.uuid}');
+    ref.invalidate(walletsListProvider);
+    ref.invalidate(dashboardSummaryProvider);
+  }
+
+  Future<void> _showEditCategoryDialog(
+    BuildContext context,
+    WidgetRef ref,
+    CategoryEntity cat,
+  ) async {
+    final nameCtrl = TextEditingController(text: cat.name);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Kategori'),
+        content: TextField(
+          controller: nameCtrl,
+          decoration: const InputDecoration(labelText: 'Nama Kategori'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              if (nameCtrl.text.trim().isEmpty) {
+                return;
+              }
+              await ref.read(apiClientProvider).put(
+                '/categories/${cat.uuid}',
+                data: {'name': nameCtrl.text.trim()},
+              );
+              if (ctx.mounted) {
+                Navigator.of(ctx).pop(true);
+              }
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true) {
+      ref.invalidate(categoriesListProvider);
+    }
+  }
+
+  Future<void> _confirmDeleteCategory(
+    BuildContext context,
+    WidgetRef ref,
+    CategoryEntity cat,
+  ) async {
+    final confirmed = await ConfirmationDialog.show(
+      context,
+      title: 'Hapus Kategori?',
+      message: 'Kategori "${cat.name}" akan dihapus.',
+      confirmLabel: 'Hapus',
+      cancelLabel: 'Batal',
+      isDestructive: true,
+    );
+    if (!confirmed) {
+      return;
+    }
+    await ref.read(apiClientProvider).delete('/categories/${cat.uuid}');
+    ref.invalidate(categoriesListProvider);
+  }
+
   Future<void> _showWalletLedgerBottomSheet(
     BuildContext context,
     WidgetRef ref,
@@ -229,9 +422,35 @@ class WalletsScreen extends ConsumerWidget {
                   controller: scrollCtrl,
                   padding: AppSpacing.screenPadding,
                   children: [
-                    Text(
-                      'Buku Besar: ${wallet.name}',
-                      style: Theme.of(ctx).textTheme.titleLarge,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Buku Besar: ${wallet.name}',
+                            style: Theme.of(ctx).textTheme.titleLarge,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Edit Rekening',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _showEditWalletDialog(context, ref, wallet);
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'Hapus Rekening',
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: AppColors.expense,
+                          ),
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _confirmDeleteWallet(context, ref, wallet);
+                          },
+                        ),
+                      ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
@@ -337,6 +556,101 @@ class WalletsScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _showCreateCategoryDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final nameCtrl = TextEditingController();
+    String selectedType = 'expense';
+
+    final created = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: AppSpacing.xl,
+              right: AppSpacing.xl,
+              top: AppSpacing.sm,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.xl,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Tambah Kategori Custom',
+                    style: Theme.of(ctx).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Kategori (Contoh: Uang Jajan Anak)',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedType,
+                    decoration: const InputDecoration(
+                      labelText: 'Jenis Kategori',
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'expense',
+                        child: Text('Pengeluaran'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'income',
+                        child: Text('Pemasukan'),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) {
+                        setModalState(() => selectedType = val);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  PrimaryButton(
+                    label: 'Simpan Kategori',
+                    icon: Icons.check_circle_outline_rounded,
+                    onPressed: () async {
+                      final family =
+                          ref.read(authNotifierProvider).activeFamily;
+                      if (nameCtrl.text.trim().isEmpty || family == null) {
+                        return;
+                      }
+                      await ref
+                          .read(walletAndCategoryRepositoryProvider)
+                          .createCategory(
+                            familyId: family.id,
+                            name: nameCtrl.text.trim(),
+                            type: selectedType,
+                          );
+                      if (ctx.mounted) {
+                        Navigator.of(ctx).pop(true);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (created == true) {
+      ref.invalidate(categoriesListProvider);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final walletsAsync = ref.watch(walletsListProvider);
@@ -347,6 +661,13 @@ class WalletsScreen extends ConsumerWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Rekening & Kategori'),
+          actions: [
+            IconButton(
+              tooltip: 'Tambah Kategori Custom',
+              icon: const Icon(Icons.add_box_outlined),
+              onPressed: () => _showCreateCategoryDialog(context, ref),
+            ),
+          ],
           bottom: const TabBar(
             tabs: [
               Tab(text: 'Rekening & Dompet'),
@@ -492,7 +813,36 @@ class WalletsScreen extends ConsumerWidget {
                                       ),
                                     ),
                                   )
-                                : null,
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Edit Kategori',
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 18,
+                                        ),
+                                        onPressed: () => _showEditCategoryDialog(
+                                          context,
+                                          ref,
+                                          cat,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Hapus Kategori',
+                                        icon: const Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                          color: AppColors.expense,
+                                        ),
+                                        onPressed: () => _confirmDeleteCategory(
+                                          context,
+                                          ref,
+                                          cat,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                           ),
                         );
                       },

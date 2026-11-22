@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/api_client.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/entities/user_entity.dart';
 
@@ -39,6 +40,16 @@ class AuthState {
 class AuthNotifier extends Notifier<AuthState> {
   @override
   AuthState build() {
+    final sub =
+        ref.read(sessionExpiredControllerProvider).stream.listen((_) {
+      if (state.status != AuthStatus.unauthenticated) {
+        state = const AuthState(
+          status: AuthStatus.unauthenticated,
+          errorMessage: 'Sesi Anda telah berakhir. Silakan masuk kembali.',
+        );
+      }
+    });
+    ref.onDispose(sub.cancel);
     return const AuthState(status: AuthStatus.unauthenticated);
   }
 

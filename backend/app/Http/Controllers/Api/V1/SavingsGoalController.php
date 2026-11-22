@@ -70,6 +70,51 @@ class SavingsGoalController extends Controller
         );
     }
 
+    public function update(Request $request, string $goalId): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        /** @var Family $family */
+        $family = $request->attributes->get('active_family');
+
+        $goal = $this->planningService->findSavingsGoalInFamilyOrFail($family, $goalId);
+        Gate::forUser($user)->authorize('update', $goal);
+
+        $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:150'],
+            'target_amount' => ['sometimes', 'required', 'numeric', 'gt:0', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'target_date' => ['nullable', 'date'],
+            'color' => ['nullable', 'string', 'max:16'],
+            'icon' => ['nullable', 'string', 'max:64'],
+            'status' => ['nullable', 'string', 'in:active,completed,cancelled'],
+        ]);
+
+        $updated = $this->planningService->updateSavingsGoal($user, $family, $goal, $validated, $request);
+
+        return ApiResponse::success(
+            data: $this->formatGoal($updated),
+            message: 'Target tabungan berhasil diperbarui.'
+        );
+    }
+
+    public function destroy(Request $request, string $goalId): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        /** @var Family $family */
+        $family = $request->attributes->get('active_family');
+
+        $goal = $this->planningService->findSavingsGoalInFamilyOrFail($family, $goalId);
+        Gate::forUser($user)->authorize('update', $goal);
+
+        $this->planningService->deleteSavingsGoal($user, $family, $goal, $request);
+
+        return ApiResponse::success(
+            data: null,
+            message: 'Target tabungan berhasil dihapus.'
+        );
+    }
+
     public function recordEntry(Request $request, string $goalId): JsonResponse
     {
         /** @var User $user */

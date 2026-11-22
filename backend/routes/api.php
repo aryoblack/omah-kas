@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\ActivityLogController;
 use App\Http\Controllers\Api\V1\AppVersionController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BillAndRecurringController;
@@ -120,6 +121,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             // Savings Goals Routes (/api/v1/savings-goals)
             Route::get('/savings-goals', [SavingsGoalController::class, 'index'])->name('savings-goals.index');
             Route::post('/savings-goals', [SavingsGoalController::class, 'store'])->name('savings-goals.store');
+            Route::put('/savings-goals/{goalId}', [SavingsGoalController::class, 'update'])->name('savings-goals.update');
+            Route::delete('/savings-goals/{goalId}', [SavingsGoalController::class, 'destroy'])->name('savings-goals.destroy');
             Route::post('/savings-goals/{goalId}/entries', [SavingsGoalController::class, 'recordEntry'])->name('savings-goals.entries.store');
             Route::post('/savings-goals/{goalId}/contributions', [SavingsGoalController::class, 'recordEntry'])->name('savings-goals.contributions.store');
             Route::get('/families/{family}/savings-goals', [SavingsGoalController::class, 'index'])->name('families.savings-goals.index');
@@ -130,6 +133,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             // Debts & Receivables Routes (/api/v1/debts)
             Route::get('/debts', [DebtController::class, 'index'])->name('debts.index');
             Route::post('/debts', [DebtController::class, 'store'])->name('debts.store');
+            Route::put('/debts/{debtId}', [DebtController::class, 'update'])->name('debts.update');
+            Route::delete('/debts/{debtId}', [DebtController::class, 'destroy'])->name('debts.destroy');
             Route::post('/debts/{debtId}/payments', [DebtController::class, 'recordPayment'])->name('debts.payments.store');
             Route::get('/families/{family}/debts', [DebtController::class, 'index'])->name('families.debts.index');
             Route::post('/families/{family}/debts', [DebtController::class, 'store'])->name('families.debts.store');
@@ -138,6 +143,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             // Bills & Recurring Transactions Routes (/api/v1/bills & /api/v1/recurring-transactions)
             Route::get('/bills', [BillAndRecurringController::class, 'indexBills'])->name('bills.index');
             Route::post('/bills', [BillAndRecurringController::class, 'storeBill'])->name('bills.store');
+            Route::put('/bills/{billId}', [BillAndRecurringController::class, 'updateBill'])->name('bills.update');
+            Route::delete('/bills/{billId}', [BillAndRecurringController::class, 'destroyBill'])->name('bills.destroy');
             Route::get('/families/{family}/bills', [BillAndRecurringController::class, 'indexBills'])->name('families.bills.index');
             Route::post('/families/{family}/bills', [BillAndRecurringController::class, 'storeBill'])->name('families.bills.store');
 
@@ -181,6 +188,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             // Nested Family Transaction Routes (/api/v1/families/{family}/transactions)
             Route::get('/families/{family}/transactions', [TransactionController::class, 'index'])->name('families.transactions.index');
             Route::post('/families/{family}/transactions', [TransactionController::class, 'store'])->name('families.transactions.store');
+
+            // Activity / Audit Logs (/api/v1/activity-logs)
+            Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
 
             // Offline Synchronization Endpoints (/api/v1/sync/*)
             Route::prefix('sync')->name('sync.')->group(function (): void {

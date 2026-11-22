@@ -1,9 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/money_formatter.dart';
+import '../../../../core/utils/thousands_separator_formatter.dart';
+import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../dashboard/presentation/screens/dashboard_screen.dart';
 import '../../../wallets/presentation/screens/wallets_screen.dart';
@@ -67,6 +71,137 @@ class TransactionDetailScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _showEditDialog(
+    BuildContext context,
+    WidgetRef ref,
+    TransactionEntity tx,
+  ) async {
+    final amountDigits = tx.amount.split('.').first;
+    final amountCtrl = TextEditingController(
+      text: ThousandsSeparatorInputFormatter.formatDigits(amountDigits),
+    );
+    final descCtrl = TextEditingController(text: tx.description ?? '');
+    final notesCtrl = TextEditingController(text: tx.notes ?? '');
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: AppSpacing.xl,
+            right: AppSpacing.xl,
+            top: AppSpacing.sm,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.xl,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Edit Transaksi',
+                  style: Theme.of(ctx).textTheme.titleLarge,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: const [ThousandsSeparatorInputFormatter()],
+                  decoration: const InputDecoration(
+                    labelText: 'Nominal (IDR)',
+                    prefixText: 'Rp ',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: descCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Judul / Deskripsi',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Catatan (Opsional)',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                PrimaryButton(
+                  label: 'Simpan Perubahan',
+                  icon: Icons.check_circle_outline_rounded,
+                  onPressed: () async {
+                    final rawDigits =
+                        amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
+                    if (rawDigits.isEmpty || int.parse(rawDigits) <= 0) {
+                      return;
+                    }
+                    await ref
+                        .read(transactionRepositoryProvider)
+                        .updateTransaction(
+                          uuid: tx.uuid,
+                          walletId: tx.walletId,
+                          destinationWalletId: tx.destinationWalletId,
+                          categoryId: tx.categoryId,
+                          type: tx.type,
+                          amountDecimal: '$rawDigits.00',
+                          visibility: tx.visibility,
+                          description: descCtrl.text.trim(),
+                          notes: notesCtrl.text.trim(),
+                        );
+                    if (ctx.mounted) {
+                      Navigator.of(ctx).pop(true);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (saved == true) {
+      ref.invalidate(transactionDetailProvider(tx.uuid));
+      ref.invalidate(transactionsListProvider);
+      ref.invalidate(dashboardSummaryProvider);
+      ref.invalidate(walletsListProvider);
+    }
+  }
+
+  Future<void> _uploadReceipt(
+    BuildContext context,
+    WidgetRef ref,
+    TransactionEntity tx,
+  ) async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+    );
+    if (picked == null) {
+      return;
+    }
+    await ref.read(transactionRepositoryProvider).uploadAttachment(
+          transactionUuid: tx.uuid,
+          filePath: picked.path,
+        );
+    ref.invalidate(transactionDetailProvider(tx.uuid));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Foto struk berhasil diunggah.'),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detailAsync = ref.watch(transactionDetailProvider(transactionUuid));
@@ -77,17 +212,40 @@ class TransactionDetailScreen extends ConsumerWidget {
         title: const Text('Detail Transaksi & Ledger'),
         actions: [
           detailAsync.maybeWhen(
-            data: (tx) => IconButton(
-              tooltip: 'Hapus Transaksi',
-              icon: const Icon(Icons.delete_outline_rounded,
-                  color: AppColors.expense),
-              onPressed: () => _confirmDelete(context, ref, tx),
+            data: (tx) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!kIsWeb)
+                  IconButton(
+                    tooltip: 'Unggah Struk',
+                    icon: const Icon(Icons.receipt_outlined),
+                    onPressed: () => _uploadReceipt(context, ref, tx),
+                  ),
+                IconButton(
+                  tooltip: 'Edit Transaksi',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => _showEditDialog(context, ref, tx),
+                ),
+                IconButton(
+                  tooltip: 'Hapus Transaksi',
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: AppColors.expense,
+                  ),
+                  onPressed: () => _confirmDelete(context, ref, tx),
+                ),
+              ],
             ),
             orElse: () => const SizedBox.shrink(),
           ),
         ],
       ),
-      body: detailAsync.when(
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: detailAsync.when(
         loading: () => const Padding(
           padding: AppSpacing.screenPadding,
           child: SkeletonLoadingList(itemCount: 3),
@@ -226,6 +384,9 @@ class TransactionDetailScreen extends ConsumerWidget {
             ],
           );
         },
+      ),
+          ),
+        ),
       ),
     );
   }
