@@ -52,7 +52,7 @@ class ApiClient {
   }) async {
     try {
       final response = await dio.get<Map<String, dynamic>>(
-        path,
+        _normalizePath(path),
         queryParameters: queryParameters,
         options: Options(headers: headers),
       );
@@ -69,7 +69,7 @@ class ApiClient {
   }) async {
     try {
       final response = await dio.post<Map<String, dynamic>>(
-        path,
+        _normalizePath(path),
         data: data,
         options: Options(headers: headers),
       );
@@ -86,7 +86,7 @@ class ApiClient {
   }) async {
     try {
       final response = await dio.put<Map<String, dynamic>>(
-        path,
+        _normalizePath(path),
         data: data,
         options: Options(headers: headers),
       );
@@ -102,13 +102,21 @@ class ApiClient {
   }) async {
     try {
       final response = await dio.delete<Map<String, dynamic>>(
-        path,
+        _normalizePath(path),
         options: Options(headers: headers),
       );
       return _unwrapResponse(response);
     } on DioException catch (e) {
       throw _mapDioException(e);
     }
+  }
+
+  String _normalizePath(String path) {
+    final trimmed = path.trim();
+    if (trimmed.startsWith('/')) {
+      return trimmed.substring(1);
+    }
+    return trimmed;
   }
 
   Map<String, dynamic> _unwrapResponse(Response<Map<String, dynamic>> response) {
@@ -162,10 +170,11 @@ class ApiClient {
 }
 
 final apiBaseUrlProvider = Provider<String>((ref) {
-  return const String.fromEnvironment(
+  const raw = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:8000/api/v1',
+    defaultValue: 'http://127.0.0.1:81/family-finance/backend/public/api/v1/',
   );
+  return raw.endsWith('/') ? raw : '$raw/';
 });
 
 final dioProvider = Provider<Dio>((ref) {
@@ -173,8 +182,8 @@ final dioProvider = Provider<Dio>((ref) {
   return Dio(
     BaseOptions(
       baseUrl: baseUrl,
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 15),
+      connectTimeout: const Duration(seconds: 60),
+      receiveTimeout: const Duration(seconds: 60),
     ),
   );
 });

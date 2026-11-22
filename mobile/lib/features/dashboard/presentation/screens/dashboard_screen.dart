@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/update/app_update_dialog.dart';
+import '../../../../core/update/app_update_service.dart';
 import '../../../../core/utils/money_formatter.dart';
 import '../../../../shared/widgets/balance_card.dart';
 import '../../../../shared/widgets/budget_progress_card.dart';
@@ -24,11 +26,40 @@ final dashboardSummaryProvider =
   return repo.fetchDashboard(activeFamily.id, activeFamily.name);
 });
 
-class DashboardScreen extends ConsumerWidget {
+class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  static bool _checkedUpdateThisSession = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_checkedUpdateThisSession) {
+      _checkedUpdateThisSession = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkAppUpdate());
+    }
+  }
+
+  Future<void> _checkAppUpdate() async {
+    final updateService = ref.read(appUpdateServiceProvider);
+    final updateInfo = await updateService.checkForUpdate();
+    if (!mounted || updateInfo == null) {
+      return;
+    }
+    await AppUpdateDialog.show(
+      context,
+      versionInfo: updateInfo,
+      updateService: updateService,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final summaryAsync = ref.watch(dashboardSummaryProvider);
     final theme = Theme.of(context);
 

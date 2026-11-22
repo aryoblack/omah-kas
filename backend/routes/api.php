@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\AppVersionController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BillAndRecurringController;
 use App\Http\Controllers\Api\V1\BudgetController;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::get('/health', HealthController::class)->name('health');
+    Route::get('/app-version', AppVersionController::class)->name('app-version');
 
     // Authentication Public Endpoints (Protected by 'throttle:auth')
     Route::prefix('auth')->name('auth.')->group(function (): void {

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:drift/native.dart';
 import 'package:family_finance/app.dart';
 import 'package:family_finance/core/database/app_database.dart';
 import 'package:family_finance/core/errors/app_exception.dart';
@@ -237,7 +238,7 @@ void main() {
 
   group('PHASE 11 — Offline-First Synchronization Engine Tests', () {
     test('Offline transaction creation saves to SQLite immediately, projects local wallet balance, and enqueues outbox', () async {
-      final db = AppDatabase.inMemory();
+      final db = AppDatabase(NativeDatabase.memory());
       addTearDown(() => db.close());
 
       final fakeApi = _ControllableSyncApiClient()..isOffline = true;
@@ -284,7 +285,7 @@ void main() {
     });
 
     test('SyncEngine handles network disconnection with exponential backoff retry, conflict detection & resolution, tombstones, and bootstrap resync', () async {
-      final db = AppDatabase.inMemory();
+      final db = AppDatabase(NativeDatabase.memory());
       addTearDown(() => db.close());
 
       final storage = InMemorySecureStorageDataSource();
@@ -528,7 +529,7 @@ void main() {
 
   group('PHASE 9 & 10 — Authentication, Router Guard, & 5-Tab Shell Navigation Tests', () {
     testWidgets('Unauthenticated user is redirected to LoginScreen and can log in to 5-tab Dashboard shell', (tester) async {
-      final db = AppDatabase.inMemory();
+      final db = AppDatabase(NativeDatabase.memory());
       addTearDown(() => db.close());
 
       await tester.pumpWidget(

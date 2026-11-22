@@ -1,18 +1,22 @@
 import 'dart:convert';
 import 'dart:math';
 import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../utils/money_formatter.dart';
 
 class AppDatabase extends GeneratedDatabase {
   AppDatabase([QueryExecutor? executor])
-      : super(executor ?? driftDatabase(name: 'family_finance_local'));
-
-  factory AppDatabase.inMemory() {
-    return AppDatabase(NativeDatabase.memory());
-  }
+      : super(
+          executor ??
+              driftDatabase(
+                name: 'family_finance_local',
+                web: DriftWebOptions(
+                  sqlite3Wasm: Uri.parse('sqlite3.wasm'),
+                  driftWorker: Uri.parse('drift_worker.js'),
+                ),
+              ),
+        );
 
   @override
   int get schemaVersion => 1;
