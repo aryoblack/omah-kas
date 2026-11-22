@@ -183,7 +183,7 @@ class DashboardAndReportTest extends TestCase
             ->assertJsonPath('data.categories.1.total_amount', '500000.00')
             ->assertJsonPath('data.categories.1.percentage', '25.00');
 
-        // 8. Verify PDF and Excel/CSV Exports
+        // 8. Verify PDF and Excel (.xlsx) Exports
         $pdfExport = $this->actingAs($owner, 'sanctum')
             ->get('/api/v1/reports/export/pdf?year=2026&month=11');
         $pdfExport->assertOk()
@@ -192,8 +192,25 @@ class DashboardAndReportTest extends TestCase
 
         $excelExport = $this->actingAs($owner, 'sanctum')
             ->get('/api/v1/reports/export/excel?year=2026&month=11');
-        $excelExport->assertOk();
-        $this->assertStringContainsString('Makanan & Kebutuhan Dapur', (string) $excelExport->getContent());
+        $excelExport->assertOk()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $xlsxBinary = (string) $excelExport->getContent();
+        $this->assertStringStartsWith("PK\x03\x04", $xlsxBinary);
+
+        $tmpXlsx = tempnam(sys_get_temp_dir(), 'test_xlsx_');
+        file_put_contents($tmpXlsx, $xlsxBinary);
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($tmpXlsx) === true);
+        $sheet1 = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $sheet2 = (string) $zip->getFromName('xl/worksheets/sheet2.xml');
+        $sheet3 = (string) $zip->getFromName('xl/worksheets/sheet3.xml');
+        $zip->close();
+        @unlink($tmpXlsx);
+
+        $this->assertStringContainsString('Total Pemasukan', $sheet1);
+        $this->assertStringContainsString('Makanan &amp; Kebutuhan Dapur', $sheet2);
+        $this->assertStringContainsString('Ayah Budi', $sheet3);
     }
 
     public function test_reports_and_dashboard_strictly_respect_private_visibility_and_permissions(): void

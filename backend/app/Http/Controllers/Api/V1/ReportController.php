@@ -155,16 +155,16 @@ class ReportController extends Controller
 
         $this->assertCanExportReports($membership);
 
-        $csvContent = $this->reportExportService->generateExcelCsvContent(
+        $xlsxContent = $this->reportExportService->generateExcelXlsxContent(
             family: $family,
             member: $membership,
             filters: $request->validated()
         );
 
-        $filename = 'laporan-keuangan-'.$family->uuid.'.csv';
+        $filename = 'laporan-keuangan-'.$family->uuid.'.xlsx';
 
-        return response($csvContent, 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+        return response($xlsxContent, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
     }

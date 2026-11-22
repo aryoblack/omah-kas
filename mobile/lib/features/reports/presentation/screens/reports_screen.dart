@@ -78,7 +78,7 @@ class ReportsScreen extends ConsumerWidget {
       String savedLocation = '${bytes.length} bytes';
       if (!kIsWeb) {
         final dir = await getApplicationDocumentsDirectory();
-        final ext = format == 'pdf' ? 'pdf' : 'csv';
+        final ext = format == 'pdf' ? 'pdf' : 'xlsx';
         final file = File(
           '${dir.path}/omahkas-laporan-$period-${DateTime.now().millisecondsSinceEpoch}.$ext',
         );
@@ -86,11 +86,12 @@ class ReportsScreen extends ConsumerWidget {
         savedLocation = file.path;
       }
 
+      final formatLabel = format == 'pdf' ? 'PDF' : 'Excel (.xlsx)';
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Laporan ${format.toUpperCase()} berhasil diunduh ($savedLocation).',
+              'Laporan $formatLabel berhasil diunduh ($savedLocation).',
             ),
             backgroundColor: AppColors.primary,
           ),
@@ -129,7 +130,7 @@ class ReportsScreen extends ConsumerWidget {
             ),
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'pdf', child: Text('Export PDF')),
-              PopupMenuItem(value: 'excel', child: Text('Export Excel / CSV')),
+              PopupMenuItem(value: 'excel', child: Text('Export Excel (.xlsx)')),
             ],
           ),
           IconButton(
