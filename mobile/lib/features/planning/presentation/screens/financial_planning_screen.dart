@@ -9,6 +9,10 @@ import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../../shared/widgets/searchable_select_field.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../budgets/presentation/screens/budgets_screen.dart';
+import '../../../dashboard/presentation/screens/dashboard_screen.dart';
+import '../../../reports/presentation/screens/reports_screen.dart';
+import '../../../transactions/presentation/screens/transaction_list_screen.dart';
 import '../../../wallets/presentation/screens/wallets_screen.dart';
 
 final planningOverviewProvider =
@@ -1376,6 +1380,21 @@ class FinancialPlanningScreen extends ConsumerWidget {
                                                 );
                                             ref.invalidate(
                                               planningOverviewProvider,
+                                            );
+                                            ref.invalidate(
+                                              dashboardSummaryProvider,
+                                            );
+                                            ref.invalidate(
+                                              transactionsListProvider,
+                                            );
+                                            ref.invalidate(
+                                              walletsListProvider,
+                                            );
+                                            ref.invalidate(
+                                              reportsPayloadProvider,
+                                            );
+                                            ref.invalidate(
+                                              budgetsListProvider,
                                             );
                                             if (context.mounted) {
                                               ScaffoldMessenger.of(context)

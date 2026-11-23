@@ -1,10 +1,10 @@
 {
   "android": {
-    "latest_version": "1.0.8",
-    "latest_build_number": 9,
+    "latest_version": "1.0.9",
+    "latest_build_number": 10,
     "min_supported_build_number": 1,
     "apk_url": "https://finance.aryocoding.com/downloads/family-finance-latest.apk",
     "fallback_apk_url": "https://github.com/aryoblack/family-finance/raw/main/deploy/downloads/family-finance-latest.apk",
-    "release_notes": "OmahKas v1.0.8: Progres Anggaran Bulanan kini konsisten dengan kategori dianggarkan, info terpisah untuk pengeluaran di luar anggaran, progress bar & tombol hapus per kategori anggaran."
+    "release_notes": "OmahKas v1.0.9: Laporan & Anggaran kini langsung otomatis diperbarui setiap kali transaksi ditambah, diedit, dihapus, atau dipulihkan."
   }
 }

@@ -7,7 +7,9 @@ import '../../../../core/utils/money_formatter.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../budgets/presentation/screens/budgets_screen.dart';
 import '../../../dashboard/presentation/screens/dashboard_screen.dart';
+import '../../../reports/presentation/screens/reports_screen.dart';
 import '../../../transactions/presentation/screens/transaction_list_screen.dart';
 import '../../../wallets/presentation/screens/wallets_screen.dart';
 
@@ -323,6 +325,12 @@ class ActivityLogScreen extends ConsumerWidget {
                                                 );
                                                 ref.invalidate(
                                                   walletsListProvider,
+                                                );
+                                                ref.invalidate(
+                                                  reportsPayloadProvider,
+                                                );
+                                                ref.invalidate(
+                                                  budgetsListProvider,
                                                 );
                                                 if (context.mounted) {
                                                   ScaffoldMessenger.of(context)

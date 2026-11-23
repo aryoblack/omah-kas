@@ -9,7 +9,9 @@ import '../../../../core/utils/thousands_separator_formatter.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../../shared/widgets/searchable_select_field.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../budgets/presentation/screens/budgets_screen.dart';
 import '../../../dashboard/presentation/screens/dashboard_screen.dart';
+import '../../../reports/presentation/screens/reports_screen.dart';
 import '../../../wallets/domain/entities/wallet_entity.dart';
 import '../../../wallets/presentation/screens/wallets_screen.dart';
 import '../../data/repositories/transaction_repository_impl.dart';
@@ -145,6 +147,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       ref.invalidate(dashboardSummaryProvider);
       ref.invalidate(transactionsListProvider);
       ref.invalidate(walletsListProvider);
+      ref.invalidate(reportsPayloadProvider);
+      ref.invalidate(budgetsListProvider);
 
       if (!mounted) {
         return;
@@ -157,7 +161,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Transaksi berhasil disimpan ke buku besar.'),
+          content: Text('Transaksi berhasil disimpan.'),
           backgroundColor: AppColors.primary,
         ),
       );

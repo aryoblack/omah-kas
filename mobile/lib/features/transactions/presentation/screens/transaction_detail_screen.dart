@@ -9,7 +9,9 @@ import '../../../../core/utils/money_formatter.dart';
 import '../../../../core/utils/thousands_separator_formatter.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../budgets/presentation/screens/budgets_screen.dart';
 import '../../../dashboard/presentation/screens/dashboard_screen.dart';
+import '../../../reports/presentation/screens/reports_screen.dart';
 import '../../../wallets/presentation/screens/wallets_screen.dart';
 import '../../data/repositories/transaction_repository_impl.dart';
 import '../../domain/entities/transaction_entity.dart';
@@ -66,6 +68,8 @@ class TransactionDetailScreen extends ConsumerWidget {
         ref.invalidate(transactionsListProvider);
         ref.invalidate(dashboardSummaryProvider);
         ref.invalidate(walletsListProvider);
+        ref.invalidate(reportsPayloadProvider);
+        ref.invalidate(budgetsListProvider);
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -207,6 +211,8 @@ class TransactionDetailScreen extends ConsumerWidget {
       ref.invalidate(transactionsListProvider);
       ref.invalidate(dashboardSummaryProvider);
       ref.invalidate(walletsListProvider);
+      ref.invalidate(reportsPayloadProvider);
+      ref.invalidate(budgetsListProvider);
     }
   }
 
