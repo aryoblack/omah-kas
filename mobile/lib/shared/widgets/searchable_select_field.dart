@@ -173,16 +173,14 @@ class SearchableSelectField<T> extends StatelessWidget {
           prefixIcon: prefixIcon != null ? Icon(prefixIcon) : null,
           suffixIcon: const Icon(Icons.keyboard_arrow_down_rounded),
         ),
-        child: Text(
-          selectedText.isEmpty ? 'Pilih $labelText' : selectedText,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: selectedText.isEmpty
-              ? Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).hintColor,
-                  )
-              : Theme.of(context).textTheme.bodyLarge,
-        ),
+        child: selectedText.isEmpty
+            ? const SizedBox(height: 20)
+            : Text(
+                selectedText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
       ),
     );
   }

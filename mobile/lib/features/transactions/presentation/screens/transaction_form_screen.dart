@@ -332,10 +332,10 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 SearchableSelectField<int>(
                   value: effectiveWalletId,
                   labelText: _selectedType == 'transfer'
-                      ? 'Rekening Asal (Debit)'
+                      ? 'Rekening Asal'
                       : (_selectedType == 'income'
-                          ? 'Rekening Tujuan (Credit)'
-                          : 'Rekening Sumber (Debit)'),
+                          ? 'Rekening Tujuan'
+                          : 'Rekening Sumber'),
                   searchHint: 'Cari rekening...',
                   prefixIcon: Icons.account_balance_wallet_outlined,
                   options: wallets
@@ -354,7 +354,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 if (_selectedType == 'transfer') ...[
                   SearchableSelectField<int>(
                     value: _selectedDestinationWalletId,
-                    labelText: 'Rekening Tujuan Transfer (Credit)',
+                    labelText: 'Rekening Tujuan Transfer',
                     searchHint: 'Cari rekening tujuan...',
                     prefixIcon: Icons.swap_vert_rounded,
                     options: wallets
