@@ -1160,66 +1160,136 @@ class FinancialPlanningScreen extends ConsumerWidget {
                           else
                             ...debts.map((d) {
                               final isPayable = d['type'] == 'payable';
+                              final accent = isPayable
+                                  ? AppColors.expense
+                                  : AppColors.income;
+                              final statusRaw =
+                                  (d['status'] ?? 'active').toString();
+                              final statusLabel = switch (statusRaw) {
+                                'paid' || 'settled' => 'Lunas',
+                                'partial' => 'Sebagian',
+                                _ => 'Aktif',
+                              };
                               return Card(
                                 margin: const EdgeInsets.only(
                                   bottom: AppSpacing.sm,
                                 ),
-                                child: ListTile(
-                                  leading: Icon(
-                                    isPayable
-                                        ? Icons.arrow_circle_up_outlined
-                                        : Icons.arrow_circle_down_outlined,
-                                    color: isPayable
-                                        ? AppColors.expense
-                                        : AppColors.income,
-                                  ),
-                                  title: Text(
-                                    (d['counterparty_name'] ?? 'Pihak')
-                                        .toString(),
-                                  ),
-                                  subtitle: Text(
-                                    'Sisa: ${MoneyFormatter.formatIdr((d['remaining_amount'] ?? '0.00').toString())} • Status: ${(d['status'] ?? 'open').toString().toUpperCase()}',
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
+                                child: Padding(
+                                  padding: AppSpacing.cardPadding,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
                                     children: [
-                                      IconButton(
-                                        tooltip: 'Catat Cicilan',
-                                        icon: const Icon(
-                                          Icons.payments_outlined,
-                                          size: 19,
-                                          color: AppColors.primary,
-                                        ),
-                                        onPressed: () => _showDebtPaymentDialog(
-                                          context,
-                                          ref,
-                                          d,
-                                        ),
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 40,
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.softTint(
+                                                context,
+                                                accent,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: Icon(
+                                              isPayable
+                                                  ? Icons
+                                                      .arrow_circle_up_outlined
+                                                  : Icons
+                                                      .arrow_circle_down_outlined,
+                                              color: accent,
+                                              size: 21,
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppSpacing.md),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  (d['counterparty_name'] ??
+                                                          'Pihak')
+                                                      .toString(),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: theme
+                                                      .textTheme.titleMedium,
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '${isPayable ? 'Utang' : 'Piutang'} • Status: $statusLabel',
+                                                  style:
+                                                      theme.textTheme.bodySmall,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppSpacing.sm),
+                                          Text(
+                                            MoneyFormatter.formatIdr(
+                                              (d['remaining_amount'] ?? '0.00')
+                                                  .toString(),
+                                            ),
+                                            style: theme.textTheme.titleMedium
+                                                ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color: accent,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      IconButton(
-                                        tooltip: 'Edit',
-                                        icon: const Icon(
-                                          Icons.edit_outlined,
-                                          size: 19,
-                                        ),
-                                        onPressed: () => _showDebtDialog(
-                                          context,
-                                          ref,
-                                          existing: d,
-                                        ),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Hapus',
-                                        icon: const Icon(
-                                          Icons.delete_outline_rounded,
-                                          size: 19,
-                                          color: AppColors.expense,
-                                        ),
-                                        onPressed: () => _confirmDeleteDebt(
-                                          context,
-                                          ref,
-                                          d,
-                                        ),
+                                      const SizedBox(height: AppSpacing.sm),
+                                      const Divider(height: 1),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      Row(
+                                        children: [
+                                          TextButton.icon(
+                                            onPressed: () => _showDebtDialog(
+                                              context,
+                                              ref,
+                                              existing: d,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.edit_outlined,
+                                              size: 16,
+                                            ),
+                                            label: const Text('Edit'),
+                                          ),
+                                          TextButton.icon(
+                                            onPressed: () => _confirmDeleteDebt(
+                                              context,
+                                              ref,
+                                              d,
+                                            ),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor:
+                                                  AppColors.expense,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.delete_outline_rounded,
+                                              size: 16,
+                                            ),
+                                            label: const Text('Hapus'),
+                                          ),
+                                          const Spacer(),
+                                          FilledButton.tonalIcon(
+                                            onPressed: () =>
+                                                _showDebtPaymentDialog(
+                                              context,
+                                              ref,
+                                              d,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.payments_outlined,
+                                              size: 16,
+                                            ),
+                                            label: const Text('Cicil'),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),
@@ -1252,44 +1322,104 @@ class FinancialPlanningScreen extends ConsumerWidget {
                                 margin: const EdgeInsets.only(
                                   bottom: AppSpacing.sm,
                                 ),
-                                child: ListTile(
-                                  leading: const Icon(
-                                    Icons.event_repeat_rounded,
-                                    color: AppColors.warning,
-                                  ),
-                                  title: Text(
-                                    (b['name'] ?? 'Tagihan').toString(),
-                                  ),
-                                  subtitle: Text(
-                                    'Jatuh tempo: ${(b['next_due_date'] ?? '-').toString()} • ${MoneyFormatter.formatIdr((b['amount'] ?? '0.00').toString())}',
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
+                                child: Padding(
+                                  padding: AppSpacing.cardPadding,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
                                     children: [
-                                      IconButton(
-                                        tooltip: 'Edit Tagihan',
-                                        icon: const Icon(
-                                          Icons.edit_outlined,
-                                          size: 19,
-                                        ),
-                                        onPressed: () => _showBillDialog(
-                                          context,
-                                          ref,
-                                          existing: b,
-                                        ),
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 40,
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.softTint(
+                                                context,
+                                                AppColors.warning,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: const Icon(
+                                              Icons.event_repeat_rounded,
+                                              color: AppColors.warning,
+                                              size: 20,
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppSpacing.md),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  (b['name'] ?? 'Tagihan')
+                                                      .toString(),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: theme
+                                                      .textTheme.titleMedium,
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  'Jatuh tempo: ${(b['next_due_date'] ?? '-').toString()}',
+                                                  style:
+                                                      theme.textTheme.bodySmall,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppSpacing.sm),
+                                          Text(
+                                            MoneyFormatter.formatIdr(
+                                              (b['amount'] ?? '0.00')
+                                                  .toString(),
+                                            ),
+                                            style: theme.textTheme.titleMedium
+                                                ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      IconButton(
-                                        tooltip: 'Hapus Tagihan',
-                                        icon: const Icon(
-                                          Icons.delete_outline_rounded,
-                                          size: 19,
-                                          color: AppColors.expense,
-                                        ),
-                                        onPressed: () => _confirmDeleteBill(
-                                          context,
-                                          ref,
-                                          b,
-                                        ),
+                                      const SizedBox(height: AppSpacing.sm),
+                                      const Divider(height: 1),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.end,
+                                        children: [
+                                          TextButton.icon(
+                                            onPressed: () => _showBillDialog(
+                                              context,
+                                              ref,
+                                              existing: b,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.edit_outlined,
+                                              size: 16,
+                                            ),
+                                            label: const Text('Edit'),
+                                          ),
+                                          TextButton.icon(
+                                            onPressed: () => _confirmDeleteBill(
+                                              context,
+                                              ref,
+                                              b,
+                                            ),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor:
+                                                  AppColors.expense,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.delete_outline_rounded,
+                                              size: 16,
+                                            ),
+                                            label: const Text('Hapus'),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),
@@ -1322,108 +1452,179 @@ class FinancialPlanningScreen extends ConsumerWidget {
                               final recId =
                                   (r['uuid'] ?? r['id'] ?? '').toString();
                               final isIncome = r['type'] == 'income';
+                              final accent = isIncome
+                                  ? AppColors.income
+                                  : AppColors.expense;
+                              final freqLabel = switch (
+                                  (r['frequency'] ?? 'monthly').toString()) {
+                                'daily' => 'Harian',
+                                'weekly' => 'Mingguan',
+                                'yearly' => 'Tahunan',
+                                _ => 'Bulanan',
+                              };
                               return Card(
                                 margin: const EdgeInsets.only(
                                   bottom: AppSpacing.sm,
                                 ),
-                                child: ListTile(
-                                  leading: Icon(
-                                    Icons.autorenew_rounded,
-                                    color: isIncome
-                                        ? AppColors.income
-                                        : AppColors.expense,
-                                  ),
-                                  title: Text(
-                                    (r['description'] ?? 'Transaksi Rutin')
-                                        .toString(),
-                                  ),
-                                  subtitle: Text(
-                                    '${MoneyFormatter.formatIdr((r['amount'] ?? '0.00').toString())} • ${(r['frequency'] ?? 'monthly')} • Berikutnya: ${(r['next_run_date'] ?? '-')}',
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
+                                child: Padding(
+                                  padding: AppSpacing.cardPadding,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
                                     children: [
-                                      IconButton(
-                                        tooltip: 'Edit Jadwal',
-                                        icon: const Icon(
-                                          Icons.edit_outlined,
-                                          size: 19,
-                                        ),
-                                        onPressed: () =>
-                                            _showCreateRecurringDialog(
-                                          context,
-                                          ref,
-                                          existing: r,
-                                        ),
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 40,
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.softTint(
+                                                context,
+                                                accent,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: Icon(
+                                              Icons.autorenew_rounded,
+                                              color: accent,
+                                              size: 20,
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppSpacing.md),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  (r['description'] ??
+                                                          'Transaksi Rutin')
+                                                      .toString(),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: theme
+                                                      .textTheme.titleMedium,
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '$freqLabel • Berikutnya: ${(r['next_run_date'] ?? '-')}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style:
+                                                      theme.textTheme.bodySmall,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppSpacing.sm),
+                                          Text(
+                                            MoneyFormatter.formatIdr(
+                                              (r['amount'] ?? '0.00')
+                                                  .toString(),
+                                            ),
+                                            style: theme.textTheme.titleMedium
+                                                ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color: accent,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      IconButton(
-                                        tooltip: 'Hapus Jadwal',
-                                        icon: const Icon(
-                                          Icons.delete_outline_rounded,
-                                          size: 19,
-                                          color: AppColors.expense,
-                                        ),
-                                        onPressed: () =>
-                                            _confirmDeleteRecurring(
-                                          context,
-                                          ref,
-                                          r,
-                                        ),
-                                      ),
-                                      FilledButton.tonal(
-                                        onPressed: () async {
-                                          try {
-                                            await ref
-                                                .read(apiClientProvider)
-                                                .post(
-                                                  '/recurring-transactions/$recId/run',
+                                      const SizedBox(height: AppSpacing.sm),
+                                      const Divider(height: 1),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      Row(
+                                        children: [
+                                          TextButton.icon(
+                                            onPressed: () =>
+                                                _showCreateRecurringDialog(
+                                              context,
+                                              ref,
+                                              existing: r,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.edit_outlined,
+                                              size: 16,
+                                            ),
+                                            label: const Text('Edit'),
+                                          ),
+                                          TextButton.icon(
+                                            onPressed: () =>
+                                                _confirmDeleteRecurring(
+                                              context,
+                                              ref,
+                                              r,
+                                            ),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor:
+                                                  AppColors.expense,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.delete_outline_rounded,
+                                              size: 16,
+                                            ),
+                                            label: const Text('Hapus'),
+                                          ),
+                                          const Spacer(),
+                                          FilledButton.tonal(
+                                            onPressed: () async {
+                                              try {
+                                                await ref
+                                                    .read(apiClientProvider)
+                                                    .post(
+                                                      '/recurring-transactions/$recId/run',
+                                                    );
+                                                ref.invalidate(
+                                                  planningOverviewProvider,
                                                 );
-                                            ref.invalidate(
-                                              planningOverviewProvider,
-                                            );
-                                            ref.invalidate(
-                                              dashboardSummaryProvider,
-                                            );
-                                            ref.invalidate(
-                                              transactionsListProvider,
-                                            );
-                                            ref.invalidate(
-                                              walletsListProvider,
-                                            );
-                                            ref.invalidate(
-                                              reportsPayloadProvider,
-                                            );
-                                            ref.invalidate(
-                                              budgetsListProvider,
-                                            );
-                                            if (context.mounted) {
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
-                                                const SnackBar(
-                                                  content: Text(
-                                                    'Transaksi rutin berhasil dicatat ke buku besar.',
-                                                  ),
-                                                  backgroundColor:
-                                                      AppColors.primary,
-                                                ),
-                                              );
-                                            }
-                                          } catch (e) {
-                                            if (context.mounted) {
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
-                                                SnackBar(
-                                                  content: Text(
-                                                    'Gagal menjalankan transaksi rutin: $e',
-                                                  ),
-                                                  backgroundColor:
-                                                      AppColors.expense,
-                                                ),
-                                              );
-                                            }
-                                          }
-                                        },
-                                        child: const Text('Jalankan'),
+                                                ref.invalidate(
+                                                  dashboardSummaryProvider,
+                                                );
+                                                ref.invalidate(
+                                                  transactionsListProvider,
+                                                );
+                                                ref.invalidate(
+                                                  walletsListProvider,
+                                                );
+                                                ref.invalidate(
+                                                  reportsPayloadProvider,
+                                                );
+                                                ref.invalidate(
+                                                  budgetsListProvider,
+                                                );
+                                                if (context.mounted) {
+                                                  ScaffoldMessenger.of(context)
+                                                      .showSnackBar(
+                                                    const SnackBar(
+                                                      content: Text(
+                                                        'Transaksi rutin berhasil dicatat.',
+                                                      ),
+                                                      backgroundColor:
+                                                          AppColors.primary,
+                                                    ),
+                                                  );
+                                                }
+                                              } catch (e) {
+                                                if (context.mounted) {
+                                                  ScaffoldMessenger.of(context)
+                                                      .showSnackBar(
+                                                    SnackBar(
+                                                      content: Text(
+                                                        'Gagal menjalankan transaksi rutin: $e',
+                                                      ),
+                                                      backgroundColor:
+                                                          AppColors.expense,
+                                                    ),
+                                                  );
+                                                }
+                                              }
+                                            },
+                                            child: const Text('Jalankan'),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),

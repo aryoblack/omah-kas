@@ -884,17 +884,46 @@ class _AppUpdateCardState extends ConsumerState<_AppUpdateCard> {
         border: Border.all(color: AppColors.borderOf(context)),
         boxShadow: AppSpacing.subtleCardShadow(context),
       ),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: AppColors.softTint(context, primary),
-          child: Icon(Icons.system_update_rounded, color: primary, size: 20),
-        ),
-        title: const Text('Pembaruan Aplikasi'),
-        subtitle: Text('Versi terpasang: ${_versionLabel ?? 'Memuat...'}'),
-        trailing: FilledButton.tonal(
-          onPressed: _checking ? null : _checkNow,
-          child: Text(_checking ? 'Mengecek...' : 'Cek Update'),
-        ),
+      padding: AppSpacing.cardPadding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: AppColors.softTint(context, primary),
+                child: Icon(
+                  Icons.system_update_rounded,
+                  color: primary,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pembaruan Aplikasi',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Versi terpasang: ${_versionLabel ?? 'Memuat...'}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          FilledButton.tonalIcon(
+            onPressed: _checking ? null : _checkNow,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: Text(_checking ? 'Mengecek Pembaruan...' : 'Cek Update'),
+          ),
+        ],
       ),
     );
   }
