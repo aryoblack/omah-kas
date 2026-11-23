@@ -27,13 +27,13 @@ class SummaryCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surfaceOf(context),
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.borderOf(context)),
         boxShadow: AppSpacing.subtleCardShadow(context),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        borderRadius: BorderRadius.circular(18),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md + 2),
           child: Row(

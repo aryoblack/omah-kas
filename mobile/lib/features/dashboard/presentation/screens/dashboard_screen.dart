@@ -149,6 +149,42 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       onFamilyTap: () => context.go('/family'),
                     ),
                     const SizedBox(height: AppSpacing.lg),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _QuickActionTile(
+                            label: 'Catat',
+                            icon: Icons.add_rounded,
+                            onTap: () => context.go('/add-transaction'),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: _QuickActionTile(
+                            label: 'Rekening',
+                            icon: Icons.account_balance_wallet_outlined,
+                            onTap: () => context.push('/wallets'),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: _QuickActionTile(
+                            label: 'Anggaran',
+                            icon: Icons.pie_chart_outline_rounded,
+                            onTap: () => context.push('/budgets'),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: _QuickActionTile(
+                            label: 'Rencana',
+                            icon: Icons.savings_outlined,
+                            onTap: () => context.push('/planning'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
                     IncomeExpenseCard(
                       incomeDecimal: summary.monthlyIncome,
                       expenseDecimal: summary.monthlyExpense,
@@ -219,7 +255,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       )
                     else
                       SizedBox(
-                        height: 152,
+                        height: 158,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: summary.wallets.length,
@@ -333,21 +369,50 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         ),
                       )
                     else
-                      ...summary.recentTransactions.map(
-                        (tx) => Padding(
-                          padding:
-                              const EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: TransactionItem(
-                            title: tx.displayTitle,
-                            subtitle: tx.displaySubtitle,
-                            amountDecimal: tx.amount,
-                            type: tx.type,
-                            visibility: tx.visibility,
-                            currencyCode: summary.currencyCode,
-                            categoryName: tx.categoryName,
-                            syncStatus: tx.syncStatus,
-                            onTap: () =>
-                                context.push('/transactions/${tx.uuid}'),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceOf(context),
+                          borderRadius: BorderRadius.circular(22),
+                          border:
+                              Border.all(color: AppColors.borderOf(context)),
+                          boxShadow: AppSpacing.subtleCardShadow(context),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: Column(
+                            children: [
+                              for (int idx = 0;
+                                  idx < summary.recentTransactions.length;
+                                  idx++) ...[
+                                if (idx > 0)
+                                  Divider(
+                                    height: 1,
+                                    indent: 72,
+                                    endIndent: AppSpacing.lg,
+                                    color: AppColors.borderOf(context),
+                                  ),
+                                TransactionItem(
+                                  title: summary
+                                      .recentTransactions[idx].displayTitle,
+                                  subtitle: summary
+                                      .recentTransactions[idx].displaySubtitle,
+                                  amountDecimal:
+                                      summary.recentTransactions[idx].amount,
+                                  type: summary.recentTransactions[idx].type,
+                                  visibility: summary
+                                      .recentTransactions[idx].visibility,
+                                  currencyCode: summary.currencyCode,
+                                  categoryName: summary
+                                      .recentTransactions[idx].categoryName,
+                                  syncStatus: summary
+                                      .recentTransactions[idx].syncStatus,
+                                  borderless: true,
+                                  onTap: () => context.push(
+                                    '/transactions/${summary.recentTransactions[idx].uuid}',
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ),
@@ -356,6 +421,62 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActionTile extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _QuickActionTile({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.borderOf(context)),
+        boxShadow: AppSpacing.subtleCardShadow(context),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppColors.softTint(context, primary),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: primary, size: 20),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+              ),
+            ],
           ),
         ),
       ),

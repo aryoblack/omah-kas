@@ -63,7 +63,7 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: AppColors.borderLight, width: 1),
         ),
       ),
@@ -176,7 +176,7 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: AppColors.borderDark, width: 1),
         ),
       ),

@@ -63,75 +63,141 @@ class WalletCard extends StatelessWidget {
     return parts.join(' • ');
   }
 
+  List<Color> _cardGradientColors(Color accent) {
+    final hsl = HSLColor.fromColor(accent);
+    final darker = hsl.withLightness((hsl.lightness * 0.78).clamp(0.14, 0.42));
+    return [accent, darker.toColor()];
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = AppColors.parseHex(colorHex);
+    final accent = AppColors.parseHex(colorHex, fallback: AppColors.primary);
 
     if (compact) {
+      final gradientColors = _cardGradientColors(accent);
       return Container(
-        width: 210,
+        width: 224,
         decoration: BoxDecoration(
-          color: AppColors.surfaceOf(context),
-          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          border: Border.all(color: AppColors.borderOf(context)),
-          boxShadow: AppSpacing.subtleCardShadow(context),
+          borderRadius: BorderRadius.circular(22),
+          gradient: LinearGradient(
+            colors: gradientColors,
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: accent.withValues(alpha: 0.22),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md + 2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: -20,
+                    top: -20,
+                    child: Container(
+                      width: 84,
+                      height: 84,
                       decoration: BoxDecoration(
-                        color: AppColors.softTint(context, accent),
-                        borderRadius: BorderRadius.circular(10),
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.1),
                       ),
-                      child:
-                          Icon(_resolveWalletIcon(), color: accent, size: 19),
                     ),
-                    if (visibility == 'private')
-                      const Icon(
-                        Icons.lock_outline_rounded,
-                        size: 15,
-                        color: AppColors.warning,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelLarge,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _subtitleText(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                CurrencyText(
-                  amountDecimal: balanceDecimal,
-                  currencyCode: currencyCode,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primaryOf(context),
                   ),
-                ),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                _resolveWalletIcon(),
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (visibility == 'private')
+                                  const Padding(
+                                    padding: EdgeInsets.only(right: 6),
+                                    child: Icon(
+                                      Icons.lock_outline_rounded,
+                                      size: 14,
+                                      color: Colors.white70,
+                                    ),
+                                  ),
+                                Icon(
+                                  Icons.contactless_outlined,
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                  size: 18,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _subtitleText(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.78),
+                                fontSize: 11.5,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            CurrencyText(
+                              amountDecimal: balanceDecimal,
+                              currencyCode: currencyCode,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.3,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -141,23 +207,23 @@ class WalletCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surfaceOf(context),
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.borderOf(context)),
         boxShadow: AppSpacing.subtleCardShadow(context),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        borderRadius: BorderRadius.circular(18),
         child: Padding(
           padding: AppSpacing.cardPadding,
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 46,
+                height: 46,
                 decoration: BoxDecoration(
                   color: AppColors.softTint(context, accent),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(_resolveWalletIcon(), color: accent, size: 22),
               ),
