@@ -33,7 +33,7 @@ jobs:
           PORT="${SSH_PORT:-22}"
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
 
           ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
@@ -48,7 +48,7 @@ jobs:
         run: |
           PORT="${SSH_PORT:-22}"
           TARGET_PATH="${DEPLOY_PATH:-~/public_html/finance.aryocoding.com}"
-          SSH_CMD="ssh -i ~/.ssh/deploy_key -p $PORT -o StrictHostKeyChecking=accept-new"
+          SSH_CMD="ssh -i ~/.ssh/deploy_key -p $PORT -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
 
           # Ensure target directories exist on remote
           $SSH_CMD "$SSH_USER@$SSH_HOST" "mkdir -p $TARGET_PATH $TARGET_PATH/downloads $TARGET_PATH/backend"
@@ -94,7 +94,7 @@ jobs:
           PORT="${SSH_PORT:-22}"
           TARGET_PATH="${DEPLOY_PATH:-~/public_html/finance.aryocoding.com}"
 
-          ssh -i ~/.ssh/deploy_key -p "$PORT" -o StrictHostKeyChecking=accept-new "$SSH_USER@$SSH_HOST" bash -s <<EOF
+          ssh -i ~/.ssh/deploy_key -p "$PORT" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$SSH_USER@$SSH_HOST" bash -s <<EOF
             set -e
             cd $TARGET_PATH/backend
 
