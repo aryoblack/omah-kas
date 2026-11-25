@@ -83,7 +83,28 @@ rm -rf temp-deploy
 
 ---
 
-## 3. Cara Rilis Update (Web & Android Auto-Update)
+## 3. Auto-Deploy ke Hosting via GitHub Actions (SSH)
+
+Setiap kali `git push origin main`, workflow [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) akan otomatis melakukan sinkronisasi ke hosting cPanel (`finance.aryocoding.com`):
+- `deploy/web/` → `~/public_html/finance.aryocoding.com/` (tanpa menghapus `backend/`, `downloads/`, `.well-known/`)
+- `deploy/downloads/` → `~/public_html/finance.aryocoding.com/downloads/`
+- `deploy/app-version.json` → `~/public_html/finance.aryocoding.com/app-version.json`
+- `backend/` → `~/public_html/finance.aryocoding.com/backend/` (tanpa menimpa `.env`, `storage/`, `vendor/`, dan symlink `public/storage`), lalu menjalankan `composer install --no-dev`, `php artisan migrate --force`, `config:cache`, dan `route:cache`.
+
+### Setup GitHub Secrets (Sekali Saja)
+Di repository GitHub → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, tambahkan:
+
+| Nama Secret | Wajib | Keterangan / Contoh |
+| :--- | :---: | :--- |
+| `SSH_HOST` | Ya | Hostname atau IP server cPanel (mis. `finance.aryocoding.com` atau IP server) |
+| `SSH_USER` | Ya | Username SSH / cPanel (mis. `apparyoc`) |
+| `SSH_PRIVATE_KEY` | Ya | Isi private key SSH (format OpenSSH, dari `-----BEGIN ... PRIVATE KEY-----` sampai `END`) yang public key-nya sudah di-authorize di cPanel |
+| `SSH_PORT` | Opsional | Port SSH jika bukan `22` (mis. `2222` atau `7822`) |
+| `DEPLOY_PATH` | Opsional | Path tujuan di server (default: `~/public_html/finance.aryocoding.com`) |
+
+---
+
+## 4. Cara Rilis Update (Web & Android Auto-Update)
 
 ### Langkah di Komputer Lokal
 1. **Naikkan versi aplikasi** di `mobile/pubspec.yaml`, contoh:

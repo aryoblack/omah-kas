@@ -1,0 +1,132 @@
+name: Deploy to cPanel Hosting
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Web, APK & Backend to cPanel
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup SSH key and known_hosts
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          if [ -z "$SSH_PRIVATE_KEY" ] || [ -z "$SSH_HOST" ] || [ -z "${{ secrets.SSH_USER }}" ]; then
+            echo "::error::Missing required GitHub Secrets: SSH_HOST, SSH_USER, or SSH_PRIVATE_KEY."
+            exit 1
+          fi
+
+          PORT="${SSH_PORT:-22}"
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Sync Web, Downloads, and Backend via rsync
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          PORT="${SSH_PORT:-22}"
+          TARGET_PATH="${DEPLOY_PATH:-~/public_html/finance.aryocoding.com}"
+          SSH_CMD="ssh -i ~/.ssh/deploy_key -p $PORT -o StrictHostKeyChecking=accept-new"
+
+          # Ensure target directories exist on remote
+          $SSH_CMD "$SSH_USER@$SSH_HOST" "mkdir -p $TARGET_PATH $TARGET_PATH/downloads $TARGET_PATH/backend"
+
+          # 1. Sync Flutter Web (exclude backend, downloads, and cPanel system dirs)
+          rsync -avz --delete -e "$SSH_CMD" \
+            --exclude='backend/' \
+            --exclude='downloads/' \
+            --exclude='app-version.json' \
+            --exclude='.well-known/' \
+            --exclude='cgi-bin/' \
+            deploy/web/ "$SSH_USER@$SSH_HOST:$TARGET_PATH/"
+
+          # 2. Sync Android APK downloads
+          rsync -avz --delete -e "$SSH_CMD" \
+            deploy/downloads/ "$SSH_USER@$SSH_HOST:$TARGET_PATH/downloads/"
+
+          # 3. Sync app-version.json
+          if [ -f deploy/app-version.json ]; then
+            rsync -avz -e "$SSH_CMD" \
+              deploy/app-version.json "$SSH_USER@$SSH_HOST:$TARGET_PATH/app-version.json"
+          fi
+
+          # 4. Sync Laravel Backend (preserve production .env, storage, vendor, and public/storage symlink)
+          rsync -avz --delete -e "$SSH_CMD" \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='storage/' \
+            --exclude='vendor/' \
+            --exclude='node_modules/' \
+            --exclude='bootstrap/cache/*.php' \
+            --exclude='public/storage' \
+            --exclude='.phpunit.result.cache' \
+            backend/ "$SSH_USER@$SSH_HOST:$TARGET_PATH/backend/"
+
+      - name: Run Laravel post-deploy commands on cPanel
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          PORT="${SSH_PORT:-22}"
+          TARGET_PATH="${DEPLOY_PATH:-~/public_html/finance.aryocoding.com}"
+
+          ssh -i ~/.ssh/deploy_key -p "$PORT" -o StrictHostKeyChecking=accept-new "$SSH_USER@$SSH_HOST" bash -s <<EOF
+            set -e
+            cd $TARGET_PATH/backend
+
+            mkdir -p \
+              storage/app/private \
+              storage/app/public \
+              storage/framework/cache \
+              storage/framework/sessions \
+              storage/framework/testing \
+              storage/framework/views \
+              storage/logs \
+              bootstrap/cache
+
+            if command -v composer >/dev/null 2>&1; then
+              composer install --no-dev --optimize-autoloader --no-interaction
+            else
+              echo "composer not found in PATH, skipping composer install"
+            fi
+
+            if [ -f .env ]; then
+              php artisan migrate --force
+              if [ ! -L public/storage ]; then
+                php artisan storage:link || true
+              fi
+              php artisan config:clear
+              php artisan config:cache
+              php artisan route:cache
+            else
+              echo "::warning::backend/.env not found on server; skipping artisan commands."
+            fi
+          EOF
+
+      - name: Cleanup SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
