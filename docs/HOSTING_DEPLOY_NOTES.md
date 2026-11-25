@@ -88,7 +88,7 @@ rm -rf temp-deploy
 Setiap kali `git push origin main`, workflow [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) akan otomatis melakukan sinkronisasi ke hosting cPanel (`finance.aryocoding.com`):
 - `deploy/web/` → `~/public_html/finance.aryocoding.com/` (tanpa menghapus `backend/`, `downloads/`, `.well-known/`)
 - `deploy/downloads/` → `~/public_html/finance.aryocoding.com/downloads/`
-- `deploy/app-version.json` → `~/public_html/finance.aryocoding.com/app-version.json`
+- `deploy/app-version.json` → `~/public_html/finance.aryocoding.com/app-version.json` (dan otomatis menyinkronkan `APP_ANDROID_LATEST_VERSION`, `APP_ANDROID_LATEST_BUILD`, `APP_ANDROID_MIN_BUILD`, `APP_ANDROID_APK_URL`, serta `APP_ANDROID_RELEASE_NOTES` ke `backend/.env` server)
 - `backend/` → `~/public_html/finance.aryocoding.com/backend/` (tanpa menimpa `.env`, `storage/`, `vendor/`, dan symlink `public/storage`), lalu menjalankan `composer install --no-dev`, `php artisan migrate --force`, `config:cache`, dan `route:cache`.
 
 ### Setup GitHub Secrets (Sekali Saja)

@@ -97,6 +97,10 @@ jobs:
         run: |
           PORT="${SSH_PORT:-22}"
           TARGET_PATH="${DEPLOY_PATH:-~/public_html/finance.aryocoding.com}"
+          APP_VERSION_B64=""
+          if [ -f deploy/app-version.json ]; then
+            APP_VERSION_B64=$(base64 -w0 deploy/app-version.json)
+          fi
 
           ssh -i ~/.ssh/deploy_key -p "$PORT" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$SSH_USER@$SSH_HOST" bash -s <<EOF
             set -e
@@ -119,6 +123,32 @@ jobs:
             fi
 
             if [ -f .env ]; then
+              if [ -n "$APP_VERSION_B64" ]; then
+                php -r '
+                  \$json = json_decode(base64_decode(\$argv[1]), true);
+                  \$android = \$json["android"] ?? null;
+                  if (!is_array(\$android)) exit(0);
+                  \$envPath = ".env";
+                  \$content = file_get_contents(\$envPath);
+                  \$updates = [
+                    "APP_ANDROID_LATEST_VERSION" => (string) (\$android["latest_version"] ?? ""),
+                    "APP_ANDROID_LATEST_BUILD" => (string) (\$android["latest_build_number"] ?? ""),
+                    "APP_ANDROID_MIN_BUILD" => (string) (\$android["min_supported_build_number"] ?? ""),
+                    "APP_ANDROID_APK_URL" => (string) (\$android["apk_url"] ?? ""),
+                    "APP_ANDROID_RELEASE_NOTES" => "\"" . str_replace("\"", "\\\"", (string) (\$android["release_notes"] ?? "")) . "\"",
+                  ];
+                  foreach (\$updates as \$key => \$val) {
+                    if (\$val === "" || \$val === "\"\"") continue;
+                    if (preg_match("/^" . preg_quote(\$key, "/") . "=/m", \$content)) {
+                      \$content = preg_replace("/^" . preg_quote(\$key, "/") . "=.*$/m", \$key . "=" . \$val, \$content);
+                    } else {
+                      \$content = rtrim(\$content) . "\n" . \$key . "=" . \$val . "\n";
+                    }
+                  }
+                  file_put_contents(\$envPath, \$content);
+                ' "$APP_VERSION_B64"
+              fi
+
               php artisan migrate --force
               if [ ! -L public/storage ]; then
                 php artisan storage:link || true
