@@ -51,7 +51,7 @@ jobs:
           ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
           chmod 644 ~/.ssh/known_hosts
 
-      - name: Sync Web, Downloads, and Backend via rsync
+      - name: Sync Web, Downloads, and Backend via tar over SSH
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
@@ -60,41 +60,33 @@ jobs:
         run: |
           PORT="${SSH_PORT:-22}"
           TARGET_PATH="${DEPLOY_PATH:-~/public_html/finance.aryocoding.com}"
-          SSH_CMD="ssh -i ~/.ssh/deploy_key -p $PORT -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          SSH_OPTS="-i ~/.ssh/deploy_key -p $PORT -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
 
           # Ensure target directories exist on remote
-          $SSH_CMD "$SSH_USER@$SSH_HOST" "mkdir -p $TARGET_PATH $TARGET_PATH/downloads $TARGET_PATH/backend"
+          ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" "mkdir -p $TARGET_PATH $TARGET_PATH/downloads $TARGET_PATH/backend"
 
-          # 1. Sync Flutter Web (exclude backend, downloads, and cPanel system dirs)
-          rsync -avz --delete -e "$SSH_CMD" \
-            --exclude='backend/' \
-            --exclude='downloads/' \
-            --exclude='app-version.json' \
-            --exclude='.well-known/' \
-            --exclude='cgi-bin/' \
-            deploy/web/ "$SSH_USER@$SSH_HOST:$TARGET_PATH/"
+          # 1. Sync Flutter Web (preserves backend/, downloads/, .well-known/, cgi-bin/, app-version.json)
+          tar -czf - -C deploy/web . | ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" "tar -xzf - -C $TARGET_PATH"
 
           # 2. Sync Android APK downloads
-          rsync -avz --delete -e "$SSH_CMD" \
-            deploy/downloads/ "$SSH_USER@$SSH_HOST:$TARGET_PATH/downloads/"
+          tar -czf - -C deploy/downloads . | ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" "tar -xzf - -C $TARGET_PATH/downloads"
 
           # 3. Sync app-version.json
           if [ -f deploy/app-version.json ]; then
-            rsync -avz -e "$SSH_CMD" \
-              deploy/app-version.json "$SSH_USER@$SSH_HOST:$TARGET_PATH/app-version.json"
+            tar -czf - -C deploy app-version.json | ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" "tar -xzf - -C $TARGET_PATH"
           fi
 
           # 4. Sync Laravel Backend (preserve production .env, storage, vendor, and public/storage symlink)
-          rsync -avz --delete -e "$SSH_CMD" \
+          tar \
             --exclude='.env' \
             --exclude='.env.*' \
-            --exclude='storage/' \
-            --exclude='vendor/' \
-            --exclude='node_modules/' \
+            --exclude='storage' \
+            --exclude='vendor' \
+            --exclude='node_modules' \
             --exclude='bootstrap/cache/*.php' \
             --exclude='public/storage' \
             --exclude='.phpunit.result.cache' \
-            backend/ "$SSH_USER@$SSH_HOST:$TARGET_PATH/backend/"
+            -czf - -C backend . | ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" "tar -xzf - -C $TARGET_PATH/backend"
 
       - name: Run Laravel post-deploy commands on cPanel
         env:
