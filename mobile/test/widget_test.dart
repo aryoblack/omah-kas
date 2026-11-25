@@ -110,6 +110,21 @@ class _TestAuthRepository implements AuthRepository {
     String? email,
   }) async =>
       'FF-TEST-1234';
+
+  @override
+  Future<void> resetFamilyData({
+    required int familyId,
+    required String mode,
+    required String password,
+    required String confirmation,
+  }) async {}
+
+  @override
+  Future<void> resetPersonalData({
+    required int familyId,
+    required String password,
+    required String confirmation,
+  }) async {}
 }
 
 class _ControllableSyncApiClient extends ApiClient {

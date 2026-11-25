@@ -50,6 +50,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::get('/families/{id}', [FamilyController::class, 'show'])->name('families.show');
         Route::put('/families/{id}', [FamilyController::class, 'update'])->name('families.update');
         Route::post('/families/{id}/switch', [FamilyController::class, 'switchFamily'])->name('families.switch');
+        Route::post('/families/{id}/reset', [FamilyController::class, 'resetFamily'])->name('families.reset');
+        Route::post('/families/{id}/reset-personal', [FamilyController::class, 'resetPersonalData'])->name('families.reset-personal');
 
         Route::get('/families/{id}/roles', [FamilyController::class, 'roles'])->name('families.roles');
         Route::get('/families/{id}/members', [FamilyController::class, 'members'])->name('families.members.index');

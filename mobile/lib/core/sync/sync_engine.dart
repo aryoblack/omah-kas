@@ -333,6 +333,7 @@ class SyncEngine {
 
   /// Full Bootstrap Resynchronization from `/api/v1/sync/bootstrap`.
   Future<int> bootstrapFullResync(int familyId) async {
+    await localDb.clearFamilyLocalData(familyId);
     final deviceId = await secureStorage.getOrCreateDeviceId();
     final response = await apiClient.get(
       '/sync/bootstrap',

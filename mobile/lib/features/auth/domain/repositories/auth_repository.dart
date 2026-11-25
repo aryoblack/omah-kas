@@ -37,4 +37,17 @@ abstract class AuthRepository {
     required String role,
     String? email,
   });
+
+  Future<void> resetFamilyData({
+    required int familyId,
+    required String mode,
+    required String password,
+    required String confirmation,
+  });
+
+  Future<void> resetPersonalData({
+    required int familyId,
+    required String password,
+    required String confirmation,
+  });
 }

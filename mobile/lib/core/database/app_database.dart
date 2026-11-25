@@ -690,6 +690,26 @@ class AppDatabase extends GeneratedDatabase {
     }
     return (rows.first.data['total'] as int?) ?? 0;
   }
+
+  /// Menghapus seluruh cache lokal & antrean sinkronisasi untuk satu keluarga.
+  Future<void> clearFamilyLocalData(int familyId) async {
+    await ensureInitialized();
+    const tables = [
+      'local_transactions',
+      'local_wallets',
+      'local_categories',
+      'local_budgets',
+      'sync_outbox',
+      'sync_conflicts',
+      'sync_metadata',
+    ];
+    for (final table in tables) {
+      await customUpdate(
+        'DELETE FROM $table WHERE family_id = ?',
+        variables: [Variable.withInt(familyId)],
+      );
+    }
+  }
 }
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {

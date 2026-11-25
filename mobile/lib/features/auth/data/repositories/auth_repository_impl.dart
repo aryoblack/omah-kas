@@ -181,6 +181,38 @@ class AuthRepositoryImpl implements AuthRepository {
     final data = response['data'] as Map<String, dynamic>;
     return (data['invitation_code'] as String?) ?? '';
   }
+
+  @override
+  Future<void> resetFamilyData({
+    required int familyId,
+    required String mode,
+    required String password,
+    required String confirmation,
+  }) async {
+    await apiClient.post(
+      '/families/$familyId/reset',
+      data: {
+        'mode': mode,
+        'password': password,
+        'confirmation': confirmation,
+      },
+    );
+  }
+
+  @override
+  Future<void> resetPersonalData({
+    required int familyId,
+    required String password,
+    required String confirmation,
+  }) async {
+    await apiClient.post(
+      '/families/$familyId/reset-personal',
+      data: {
+        'password': password,
+        'confirmation': confirmation,
+      },
+    );
+  }
 }
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {

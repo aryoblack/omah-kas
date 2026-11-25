@@ -6,17 +6,34 @@ namespace App\Services;
 
 use App\Enums\FamilyRoleSlug;
 use App\Exceptions\BusinessRuleException;
+use App\Models\Bill;
+use App\Models\Budget;
+use App\Models\BudgetDetail;
 use App\Models\Category;
+use App\Models\Debt;
+use App\Models\DebtPayment;
 use App\Models\Family;
 use App\Models\FamilyInvitation;
 use App\Models\FamilyMember;
 use App\Models\FamilyRole;
+use App\Models\IdempotencyKey;
+use App\Models\RecurringTransaction;
+use App\Models\SavingsEntry;
+use App\Models\SavingsGoal;
+use App\Models\SyncCursor;
+use App\Models\SyncOperation;
+use App\Models\Transaction;
+use App\Models\TransactionAttachment;
 use App\Models\User;
+use App\Models\Wallet;
+use App\Models\WalletEntry;
 use Database\Seeders\DefaultCategorySeeder;
 use Database\Seeders\FamilyRolePermissionSeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class FamilyService
@@ -561,6 +578,300 @@ class FamilyService
                 request: $request
             );
         });
+    }
+
+    /**
+     * Reset semua data keuangan keluarga (hanya Owner).
+     *
+     * @return array<string, mixed>
+     */
+    public function resetFamilyData(
+        User $actor,
+        Family $family,
+        string $mode,
+        string $password,
+        ?Request $request = null
+    ): array {
+        if (! Hash::check($password, (string) $actor->password)) {
+            throw new BusinessRuleException(
+                message: 'Password konfirmasi tidak sesuai.',
+                errorCode: 'INVALID_PASSWORD',
+                statusCode: 422
+            );
+        }
+
+        $membership = $this->getActiveMembershipOrFail($actor, $family);
+        if ($family->owner_user_id !== $actor->id && $membership->role_slug !== FamilyRoleSlug::OWNER->value) {
+            throw new BusinessRuleException(
+                message: 'Hanya Owner keluarga yang dapat mereset pembukuan keluarga.',
+                errorCode: 'FORBIDDEN_FAMILY_RESET',
+                statusCode: 403
+            );
+        }
+
+        $attachmentsToDelete = TransactionAttachment::withTrashed()
+            ->where('family_id', $family->id)
+            ->get(['disk', 'file_path']);
+
+        $summary = DB::transaction(function () use ($actor, $family, $mode, $request): array {
+            $deletedCounts = [
+                'attachments' => TransactionAttachment::withTrashed()->where('family_id', $family->id)->forceDelete(),
+                'savings_entries' => SavingsEntry::withTrashed()->where('family_id', $family->id)->forceDelete(),
+                'savings_goals' => SavingsGoal::withTrashed()->where('family_id', $family->id)->forceDelete(),
+                'debt_payments' => DebtPayment::withTrashed()->where('family_id', $family->id)->forceDelete(),
+                'debts' => Debt::withTrashed()->where('family_id', $family->id)->forceDelete(),
+                'budget_details' => BudgetDetail::withTrashed()->where('family_id', $family->id)->forceDelete(),
+                'budgets' => Budget::withTrashed()->where('family_id', $family->id)->forceDelete(),
+                'bills' => Bill::withTrashed()->where('family_id', $family->id)->forceDelete(),
+                'recurring_transactions' => RecurringTransaction::withTrashed()->where('family_id', $family->id)->forceDelete(),
+            ];
+
+            WalletEntry::query()->where('family_id', $family->id)->update(['reversed_entry_id' => null]);
+            $deletedCounts['wallet_entries'] = WalletEntry::query()->where('family_id', $family->id)->delete();
+            $deletedCounts['transactions'] = Transaction::withTrashed()->where('family_id', $family->id)->forceDelete();
+
+            SyncOperation::query()->where('family_id', $family->id)->delete();
+            SyncCursor::query()->where('family_id', $family->id)->delete();
+            IdempotencyKey::query()->where('family_id', $family->id)->delete();
+
+            if ($mode === 'full') {
+                $deletedCounts['wallets'] = Wallet::withTrashed()->where('family_id', $family->id)->forceDelete();
+                Category::withTrashed()->where('family_id', $family->id)->update(['parent_id' => null]);
+                $deletedCounts['categories'] = Category::withTrashed()->where('family_id', $family->id)->forceDelete();
+                $this->ensureSystemRolesAndCategoriesSeeded();
+                $this->seedFamilyDefaultCategories($family);
+            } else {
+                Wallet::withTrashed()
+                    ->where('family_id', $family->id)
+                    ->update([
+                        'initial_balance' => '0.00',
+                        'cached_balance' => '0.00',
+                        'revision' => DB::raw('revision + 1'),
+                    ]);
+                $deletedCounts['wallets'] = 0;
+                $deletedCounts['categories'] = 0;
+            }
+
+            $this->auditLog->record(
+                action: 'family.data_reset',
+                auditable: $family,
+                user: $actor,
+                family: $family,
+                newValues: [
+                    'mode' => $mode,
+                    'deleted' => $deletedCounts,
+                ],
+                request: $request
+            );
+
+            return [
+                'family_id' => $family->id,
+                'mode' => $mode,
+                'deleted' => $deletedCounts,
+            ];
+        });
+
+        foreach ($attachmentsToDelete as $attachment) {
+            Storage::disk((string) $attachment->disk)->delete((string) $attachment->file_path);
+        }
+
+        return $summary;
+    }
+
+    /**
+     * Reset data keuangan pribadi (visibility = private) milik user di keluarga terkait.
+     *
+     * @return array<string, mixed>
+     */
+    public function resetPersonalData(
+        User $actor,
+        Family $family,
+        string $password,
+        ?Request $request = null
+    ): array {
+        if (! Hash::check($password, (string) $actor->password)) {
+            throw new BusinessRuleException(
+                message: 'Password konfirmasi tidak sesuai.',
+                errorCode: 'INVALID_PASSWORD',
+                statusCode: 422
+            );
+        }
+
+        $this->getActiveMembershipOrFail($actor, $family);
+
+        $privateTxIds = Transaction::withTrashed()
+            ->where('family_id', $family->id)
+            ->where('visibility', 'private')
+            ->where('owner_user_id', $actor->id)
+            ->pluck('id');
+
+        $attachmentsToDelete = $privateTxIds->isEmpty()
+            ? collect()
+            : TransactionAttachment::withTrashed()
+                ->where('family_id', $family->id)
+                ->whereIn('transaction_id', $privateTxIds)
+                ->get(['disk', 'file_path']);
+
+        $summary = DB::transaction(function () use ($actor, $family, $privateTxIds, $request): array {
+            $privateWalletIds = Wallet::withTrashed()
+                ->where('family_id', $family->id)
+                ->where('visibility', 'private')
+                ->where('owner_user_id', $actor->id)
+                ->pluck('id');
+
+            $affectedSharedWalletIds = collect();
+            $deletedTransactions = 0;
+            $deletedAttachments = 0;
+
+            if ($privateTxIds->isNotEmpty()) {
+                $affectedSharedWalletIds = Transaction::withTrashed()
+                    ->whereIn('id', $privateTxIds)
+                    ->get(['wallet_id', 'destination_wallet_id'])
+                    ->flatMap(fn (Transaction $t) => array_filter([$t->wallet_id, $t->destination_wallet_id]))
+                    ->unique()
+                    ->diff($privateWalletIds)
+                    ->values();
+
+                $deletedAttachments = TransactionAttachment::withTrashed()
+                    ->where('family_id', $family->id)
+                    ->whereIn('transaction_id', $privateTxIds)
+                    ->forceDelete();
+
+                SavingsEntry::withTrashed()
+                    ->where('family_id', $family->id)
+                    ->whereIn('transaction_id', $privateTxIds)
+                    ->update(['transaction_id' => null]);
+
+                DebtPayment::withTrashed()
+                    ->where('family_id', $family->id)
+                    ->whereIn('transaction_id', $privateTxIds)
+                    ->update(['transaction_id' => null]);
+
+                WalletEntry::query()
+                    ->where('family_id', $family->id)
+                    ->whereIn('transaction_id', $privateTxIds)
+                    ->update(['reversed_entry_id' => null]);
+
+                $deletedTransactions = WalletEntry::query()
+                    ->where('family_id', $family->id)
+                    ->whereIn('transaction_id', $privateTxIds)
+                    ->delete();
+
+                $deletedTransactions = Transaction::withTrashed()
+                    ->whereIn('id', $privateTxIds)
+                    ->forceDelete();
+            }
+
+            $deletedRecurring = RecurringTransaction::withTrashed()
+                ->where('family_id', $family->id)
+                ->where('visibility', 'private')
+                ->where('created_by_user_id', $actor->id)
+                ->forceDelete();
+
+            $deletedWallets = 0;
+            if ($privateWalletIds->isNotEmpty()) {
+                SavingsGoal::withTrashed()
+                    ->where('family_id', $family->id)
+                    ->whereIn('linked_wallet_id', $privateWalletIds)
+                    ->update(['linked_wallet_id' => null]);
+
+                Bill::withTrashed()
+                    ->where('family_id', $family->id)
+                    ->whereIn('default_wallet_id', $privateWalletIds)
+                    ->update(['default_wallet_id' => null]);
+
+                RecurringTransaction::withTrashed()
+                    ->where('family_id', $family->id)
+                    ->where(function ($q) use ($privateWalletIds): void {
+                        $q->whereIn('wallet_id', $privateWalletIds)
+                            ->orWhereIn('destination_wallet_id', $privateWalletIds);
+                    })
+                    ->forceDelete();
+
+                foreach ($privateWalletIds as $walletId) {
+                    $hasRemainingTx = Transaction::withTrashed()
+                        ->where('wallet_id', $walletId)
+                        ->orWhere('destination_wallet_id', $walletId)
+                        ->exists();
+
+                    if ($hasRemainingTx) {
+                        Wallet::withTrashed()->where('id', $walletId)->update([
+                            'initial_balance' => '0.00',
+                            'cached_balance' => '0.00',
+                            'revision' => DB::raw('revision + 1'),
+                        ]);
+                    } else {
+                        WalletEntry::query()->where('wallet_id', $walletId)->update(['reversed_entry_id' => null]);
+                        WalletEntry::query()->where('wallet_id', $walletId)->delete();
+                        $deletedWallets += Wallet::withTrashed()->where('id', $walletId)->forceDelete();
+                    }
+                }
+            }
+
+            // Recalculate cached_balance for any shared wallets touched by deleted private transactions
+            foreach ($affectedSharedWalletIds as $sharedWalletId) {
+                /** @var Wallet|null $wallet */
+                $wallet = Wallet::withTrashed()->find($sharedWalletId);
+                if ($wallet !== null) {
+                    $credits = WalletEntry::query()
+                        ->where('wallet_id', $wallet->id)
+                        ->where('direction', 'credit')
+                        ->sum('amount');
+                    $debits = WalletEntry::query()
+                        ->where('wallet_id', $wallet->id)
+                        ->where('direction', 'debit')
+                        ->sum('amount');
+
+                    $recomputed = bcadd(
+                        (string) $wallet->initial_balance,
+                        bcsub((string) $credits, (string) $debits, 2),
+                        2
+                    );
+                    $wallet->update([
+                        'cached_balance' => $recomputed,
+                        'revision' => $wallet->revision + 1,
+                    ]);
+                }
+            }
+
+            SyncOperation::query()
+                ->where('family_id', $family->id)
+                ->where('user_id', $actor->id)
+                ->delete();
+
+            SyncCursor::query()
+                ->where('family_id', $family->id)
+                ->where('user_id', $actor->id)
+                ->delete();
+
+            $deletedCounts = [
+                'transactions' => $deletedTransactions,
+                'attachments' => $deletedAttachments,
+                'recurring_transactions' => $deletedRecurring,
+                'wallets' => $deletedWallets,
+            ];
+
+            $this->auditLog->record(
+                action: 'family.personal_data_reset',
+                auditable: $family,
+                user: $actor,
+                family: $family,
+                newValues: ['deleted' => $deletedCounts],
+                request: $request
+            );
+
+            return [
+                'family_id' => $family->id,
+                'user_id' => $actor->id,
+                'deleted' => $deletedCounts,
+            ];
+        });
+
+        foreach ($attachmentsToDelete as $attachment) {
+            Storage::disk((string) $attachment->disk)->delete((string) $attachment->file_path);
+        }
+
+        return $summary;
     }
 
     private function seedFamilyDefaultCategories(Family $family): void

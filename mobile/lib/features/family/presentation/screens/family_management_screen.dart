@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/security/biometric_lock_service.dart';
+import '../../../../core/sync/sync_engine.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/theme_mode_provider.dart';
@@ -707,6 +708,16 @@ class FamilyManagementScreen extends ConsumerWidget {
                 _BiometricLockCard(),
                 const SizedBox(height: AppSpacing.sm),
                 _AppUpdateCard(),
+                if (activeFamily != null) ...[
+                  const SizedBox(height: AppSpacing.xl),
+                  const SectionHeader(title: 'Zona Berbahaya & Reset Data'),
+                  const SizedBox(height: AppSpacing.sm),
+                  _ResetDataCard(
+                    familyId: activeFamily.id,
+                    familyName: activeFamily.name,
+                    isOwner: activeFamily.roleSlug.toLowerCase() == 'owner',
+                  ),
+                ],
               ],
             ),
           ),
@@ -923,6 +934,266 @@ class _AppUpdateCardState extends ConsumerState<_AppUpdateCard> {
             icon: const Icon(Icons.refresh_rounded, size: 18),
             label: Text(_checking ? 'Mengecek Pembaruan...' : 'Cek Update'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResetDataCard extends ConsumerStatefulWidget {
+  final int familyId;
+  final String familyName;
+  final bool isOwner;
+
+  const _ResetDataCard({
+    required this.familyId,
+    required this.familyName,
+    required this.isOwner,
+  });
+
+  @override
+  ConsumerState<_ResetDataCard> createState() => _ResetDataCardState();
+}
+
+class _ResetDataCardState extends ConsumerState<_ResetDataCard> {
+  bool _processing = false;
+
+  Future<void> _handleResetPersonal() async {
+    final confirmed = await _showResetConfirmDialog(
+      title: 'Reset Data Pribadi',
+      description:
+          'Menghapus seluruh transaksi dan rekening berstatus Pribadi (Private) milik Anda di "${widget.familyName}". Data bersama keluarga tidak akan terpengaruh.',
+      includeModeSelector: false,
+    );
+    if (confirmed == null) return;
+
+    await _executeReset(
+      action: () => ref.read(authRepositoryProvider).resetPersonalData(
+            familyId: widget.familyId,
+            password: confirmed.password,
+            confirmation: confirmed.confirmation,
+          ),
+      successMessage: 'Data keuangan pribadi Anda berhasil direset.',
+    );
+  }
+
+  Future<void> _handleResetFamily() async {
+    final confirmed = await _showResetConfirmDialog(
+      title: 'Reset Pembukuan Keluarga',
+      description:
+          'Menghapus data keuangan keluarga "${widget.familyName}" secara permanen. Tindakan ini tidak dapat dibatalkan.',
+      includeModeSelector: true,
+    );
+    if (confirmed == null) return;
+
+    await _executeReset(
+      action: () => ref.read(authRepositoryProvider).resetFamilyData(
+            familyId: widget.familyId,
+            mode: confirmed.mode,
+            password: confirmed.password,
+            confirmation: confirmed.confirmation,
+          ),
+      successMessage: 'Data pembukuan keluarga berhasil direset.',
+    );
+  }
+
+  Future<void> _executeReset({
+    required Future<void> Function() action,
+    required String successMessage,
+  }) async {
+    setState(() => _processing = true);
+    try {
+      await action();
+      await ref.read(syncEngineProvider).bootstrapFullResync(widget.familyId);
+      ref.invalidate(dashboardSummaryProvider);
+      ref.invalidate(transactionsListProvider);
+      ref.invalidate(walletsListProvider);
+      ref.invalidate(categoriesListProvider);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(successMessage)),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _processing = false);
+      }
+    }
+  }
+
+  Future<({String mode, String password, String confirmation})?>
+      _showResetConfirmDialog({
+    required String title,
+    required String description,
+    required bool includeModeSelector,
+  }) async {
+    final passwordCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    String selectedMode = 'transactions_only';
+
+    final result = await showDialog<
+        ({String mode, String password, String confirmation})>(
+      context: context,
+      builder: (ctx) {
+        final errorColor = Theme.of(ctx).colorScheme.error;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final isValid = passwordCtrl.text.isNotEmpty &&
+                confirmCtrl.text.trim() == 'RESET';
+            return AlertDialog(
+              title: Text(title, style: TextStyle(color: errorColor)),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(description),
+                    if (includeModeSelector) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedMode,
+                        decoration: const InputDecoration(
+                          labelText: 'Mode Reset',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'transactions_only',
+                            child: Text('Hapus Transaksi & Saldo (Rekening Tetap)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'full',
+                            child: Text('Reset Total (Hapus Rekening & Kategori Kustom)'),
+                          ),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setDialogState(() => selectedMode = val);
+                          }
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: passwordCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Password Akun',
+                      ),
+                      onChanged: (_) => setDialogState(() {}),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: confirmCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Ketik RESET untuk konfirmasi',
+                        hintText: 'RESET',
+                      ),
+                      onChanged: (_) => setDialogState(() {}),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: errorColor),
+                  onPressed: isValid
+                      ? () => Navigator.of(ctx).pop((
+                            mode: selectedMode,
+                            password: passwordCtrl.text,
+                            confirmation: confirmCtrl.text.trim(),
+                          ))
+                      : null,
+                  child: const Text('Reset Sekarang'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    passwordCtrl.dispose();
+    confirmCtrl.dispose();
+    return result;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final errorColor = Theme.of(context).colorScheme.error;
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        border: Border.all(color: errorColor.withValues(alpha: 0.4)),
+        boxShadow: AppSpacing.subtleCardShadow(context),
+      ),
+      padding: AppSpacing.cardPadding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: AppColors.softTint(context, errorColor),
+                child: Icon(
+                  Icons.restart_alt_rounded,
+                  color: errorColor,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Mulai Ulang Pembukuan',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Hapus riwayat keuangan untuk memulai catatan dari awal.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: errorColor,
+              side: BorderSide(color: errorColor.withValues(alpha: 0.6)),
+            ),
+            onPressed: _processing ? null : _handleResetPersonal,
+            icon: const Icon(Icons.person_off_outlined, size: 18),
+            label: Text(
+              _processing ? 'Memproses...' : 'Reset Data Pribadi Saya',
+            ),
+          ),
+          if (widget.isOwner) ...[
+            const SizedBox(height: AppSpacing.sm),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: errorColor),
+              onPressed: _processing ? null : _handleResetFamily,
+              icon: const Icon(Icons.delete_forever_rounded, size: 18),
+              label: Text(
+                _processing ? 'Memproses...' : 'Reset Pembukuan Keluarga',
+              ),
+            ),
+          ],
         ],
       ),
     );

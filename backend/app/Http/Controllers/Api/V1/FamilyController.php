@@ -7,6 +7,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Family\AcceptFamilyInvitationRequest;
 use App\Http\Requests\Api\V1\Family\InviteFamilyMemberRequest;
+use App\Http\Requests\Api\V1\Family\ResetFamilyDataRequest;
+use App\Http\Requests\Api\V1\Family\ResetPersonalDataRequest;
 use App\Http\Requests\Api\V1\Family\StoreFamilyRequest;
 use App\Http\Requests\Api\V1\Family\UpdateFamilyMemberRequest;
 use App\Http\Requests\Api\V1\Family\UpdateFamilyRequest;
@@ -228,6 +230,45 @@ class FamilyController extends Controller
         return ApiResponse::success(
             data: FamilyRoleResource::collection($roles),
             message: 'Daftar peran dan hak akses keluarga berhasil dimuat.'
+        );
+    }
+
+    public function resetFamily(ResetFamilyDataRequest $request, string $id): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $family = $this->familyService->findFamilyByIdentifierOrFail($id);
+
+        $result = $this->familyService->resetFamilyData(
+            actor: $user,
+            family: $family,
+            mode: (string) $request->validated('mode'),
+            password: (string) $request->validated('password'),
+            request: $request
+        );
+
+        return ApiResponse::success(
+            data: $result,
+            message: 'Data pembukuan keluarga berhasil direset.'
+        );
+    }
+
+    public function resetPersonalData(ResetPersonalDataRequest $request, string $id): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $family = $this->familyService->findFamilyByIdentifierOrFail($id);
+
+        $result = $this->familyService->resetPersonalData(
+            actor: $user,
+            family: $family,
+            password: (string) $request->validated('password'),
+            request: $request
+        );
+
+        return ApiResponse::success(
+            data: $result,
+            message: 'Data keuangan pribadi Anda berhasil direset.'
         );
     }
 

@@ -9,7 +9,10 @@ use App\Models\Category;
 use App\Models\Family;
 use App\Models\FamilyInvitation;
 use App\Models\FamilyMember;
+use App\Models\Transaction;
 use App\Models\User;
+use App\Models\Wallet;
+use App\Models\WalletEntry;
 use App\Services\AuthService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -348,5 +351,163 @@ class AuthAndFamilyManagementTest extends TestCase
         $this->actingAs($viewerA, 'sanctum')
             ->postJson("/api/v1/families/{$familyAId}/invitations", ['role' => 'member'])
             ->assertStatus(403);
+    }
+
+    public function test_owner_can_reset_family_data_and_member_can_reset_personal_data(): void
+    {
+        $owner = User::factory()->create(['password' => bcrypt('OwnerPass123!')]);
+        $member = User::factory()->create(['password' => bcrypt('MemberPass123!')]);
+
+        /** @var AuthService $authService */
+        $authService = app(AuthService::class);
+        $ownerResult = $authService->register([
+            'name' => 'Owner Keluarga',
+            'email' => 'owner-reset@example.com',
+            'password' => 'OwnerPass123!',
+            'family_name' => 'Keluarga Reset',
+            'currency_code' => 'IDR',
+        ]);
+        $owner = $ownerResult['user'];
+        $familyId = (int) $owner->default_family_id;
+
+        $inviteRes = $this->actingAs($owner, 'sanctum')
+            ->postJson("/api/v1/families/{$familyId}/invitations", ['role' => 'member']);
+        $inviteRes->assertCreated();
+
+        $this->actingAs($member, 'sanctum')
+            ->postJson('/api/v1/invitations/accept', [
+                'invitation_code' => $inviteRes->json('data.invitation_code'),
+            ])
+            ->assertOk();
+
+        $category = Category::query()
+            ->where('family_id', $familyId)
+            ->where('type', 'expense')
+            ->firstOrFail();
+
+        // Owner creates a shared wallet & shared transaction
+        $sharedWalletRes = $this->actingAs($owner, 'sanctum')
+            ->postJson('/api/v1/wallets', [
+                'name' => 'Kas Keluarga',
+                'type' => 'cash',
+                'visibility' => 'shared',
+                'initial_balance' => 1000000,
+            ]);
+        $sharedWalletRes->assertCreated();
+        $sharedWalletId = (int) $sharedWalletRes->json('data.id');
+
+        $this->actingAs($owner, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'wallet_id' => $sharedWalletId,
+                'category_id' => $category->id,
+                'type' => 'expense',
+                'visibility' => 'shared',
+                'amount' => 100000,
+                'transaction_date' => now()->toDateTimeString(),
+                'description' => 'Belanja Keluarga',
+            ])
+            ->assertCreated();
+
+        // Member creates a private transaction on the shared wallet (members cannot create wallets by default)
+        $this->actingAs($member, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'wallet_id' => $sharedWalletId,
+                'category_id' => $category->id,
+                'type' => 'expense',
+                'visibility' => 'private',
+                'amount' => 50000,
+                'transaction_date' => now()->toDateTimeString(),
+                'description' => 'Jajan Pribadi',
+            ])
+            ->assertCreated();
+
+        // Owner also creates a private wallet to verify private wallet deletion on owner's personal reset
+        $ownerPrivateWalletRes = $this->actingAs($owner, 'sanctum')
+            ->postJson('/api/v1/wallets', [
+                'name' => 'Dompet Pribadi Owner',
+                'type' => 'cash',
+                'visibility' => 'private',
+                'initial_balance' => 500000,
+            ]);
+        $ownerPrivateWalletRes->assertCreated();
+        $ownerPrivateWalletId = (int) $ownerPrivateWalletRes->json('data.id');
+
+        // Member CANNOT reset entire family
+        $this->actingAs($member, 'sanctum')
+            ->postJson("/api/v1/families/{$familyId}/reset", [
+                'mode' => 'transactions_only',
+                'password' => 'MemberPass123!',
+                'confirmation' => 'RESET',
+            ])
+            ->assertStatus(403);
+
+        // Wrong password returns 422
+        $this->actingAs($member, 'sanctum')
+            ->postJson("/api/v1/families/{$familyId}/reset-personal", [
+                'password' => 'SalahPassword',
+                'confirmation' => 'RESET',
+            ])
+            ->assertStatus(422);
+
+        // Member resets personal data -> private tx removed & shared wallet balance recalculated, shared tx & owner private wallet intact
+        $this->actingAs($member, 'sanctum')
+            ->postJson("/api/v1/families/{$familyId}/reset-personal", [
+                'password' => 'MemberPass123!',
+                'confirmation' => 'RESET',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.deleted.transactions', 1);
+
+        $this->assertSame(0, Transaction::query()->where('family_id', $familyId)->where('visibility', 'private')->count());
+        $this->assertSame(1, Transaction::query()->where('family_id', $familyId)->where('visibility', 'shared')->count());
+        $this->assertDatabaseHas('wallets', [
+            'id' => $sharedWalletId,
+            'cached_balance' => '900000.00',
+        ]);
+        $this->assertDatabaseHas('wallets', ['id' => $ownerPrivateWalletId]);
+
+        // Owner resets personal data -> owner private wallet removed, shared data intact
+        $this->actingAs($owner, 'sanctum')
+            ->postJson("/api/v1/families/{$familyId}/reset-personal", [
+                'password' => 'OwnerPass123!',
+                'confirmation' => 'RESET',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.deleted.wallets', 1);
+
+        $this->assertDatabaseMissing('wallets', ['id' => $ownerPrivateWalletId]);
+        $this->assertDatabaseHas('wallets', ['id' => $sharedWalletId]);
+
+        // Owner resets family transactions_only -> shared tx deleted, shared wallet kept with 0.00 balance
+        $this->actingAs($owner, 'sanctum')
+            ->postJson("/api/v1/families/{$familyId}/reset", [
+                'mode' => 'transactions_only',
+                'password' => 'OwnerPass123!',
+                'confirmation' => 'RESET',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.mode', 'transactions_only');
+
+        $this->assertSame(0, Transaction::query()->where('family_id', $familyId)->count());
+        $this->assertSame(0, WalletEntry::query()->where('family_id', $familyId)->count());
+        $this->assertDatabaseHas('wallets', [
+            'id' => $sharedWalletId,
+            'initial_balance' => '0.00',
+            'cached_balance' => '0.00',
+        ]);
+
+        // Owner resets family full -> wallets deleted & 17 default categories restored
+        $this->actingAs($owner, 'sanctum')
+            ->postJson("/api/v1/families/{$familyId}/reset", [
+                'mode' => 'full',
+                'password' => 'OwnerPass123!',
+                'confirmation' => 'RESET',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.mode', 'full');
+
+        $this->assertSame(0, Wallet::query()->where('family_id', $familyId)->count());
+        $this->assertSame(17, Category::query()->where('family_id', $familyId)->count());
     }
 }
