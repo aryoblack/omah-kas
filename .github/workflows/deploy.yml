@@ -102,8 +102,7 @@ jobs:
             APP_VERSION_B64=$(base64 -w0 deploy/app-version.json)
           fi
 
-          RESOLVED_TARGET="${TARGET_PATH/#\~/\$HOME}"
-          ssh -i ~/.ssh/deploy_key -p "$PORT" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$SSH_USER@$SSH_HOST" bash -s -- "$APP_VERSION_B64" "$TARGET_PATH" <<'EOF'
+          ssh -i ~/.ssh/deploy_key -p "$PORT" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=15 -o ServerAliveCountMax=6 "$SSH_USER@$SSH_HOST" bash -s -- "$APP_VERSION_B64" "$TARGET_PATH" <<'EOF'
             set -e
             APP_VERSION_B64="$1"
             RAW_TARGET="$2"
@@ -120,8 +119,15 @@ jobs:
               bootstrap/cache
 
             if command -v composer >/dev/null 2>&1; then
-              echo ">>> Running composer install..."
-              composer install --no-dev --optimize-autoloader --no-interaction
+              LOCK_HASH=$(md5sum composer.lock | awk '{print $1}')
+              DEPLOYED_HASH=$(cat .composer.lock.deployed 2>/dev/null || echo "")
+              if [ ! -f vendor/autoload.php ] || [ "$LOCK_HASH" != "$DEPLOYED_HASH" ]; then
+                echo ">>> Running composer install (composer.lock changed or vendor missing)..."
+                composer install --no-dev --optimize-autoloader --no-interaction
+                echo "$LOCK_HASH" > .composer.lock.deployed
+              else
+                echo ">>> Skipping composer install (composer.lock unchanged)."
+              fi
             else
               echo "composer not found in PATH, skipping composer install"
             fi
