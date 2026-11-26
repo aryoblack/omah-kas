@@ -1,10 +1,10 @@
 {
   "android": {
-    "latest_version": "1.1.3",
-    "latest_build_number": 14,
+    "latest_version": "1.1.4",
+    "latest_build_number": 15,
     "min_supported_build_number": 1,
     "apk_url": "https://finance.aryocoding.com/downloads/family-finance-latest.apk",
     "fallback_apk_url": "https://github.com/aryoblack/family-finance/raw/main/deploy/downloads/family-finance-latest.apk",
-    "release_notes": "OmahKas v1.1.3: Penambahan fitur Reset Data Pribadi & Reset Pembukuan Keluarga (Owner)."
+    "release_notes": "OmahKas v1.1.4: Perbaikan tampilan dropdown Mode Reset agar tidak keluar batas."
   }
 }

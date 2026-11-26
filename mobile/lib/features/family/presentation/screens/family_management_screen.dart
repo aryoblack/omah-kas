@@ -1059,17 +1059,26 @@ class _ResetDataCardState extends ConsumerState<_ResetDataCard> {
                       const SizedBox(height: AppSpacing.md),
                       DropdownButtonFormField<String>(
                         initialValue: selectedMode,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Mode Reset',
                         ),
                         items: const [
                           DropdownMenuItem(
                             value: 'transactions_only',
-                            child: Text('Hapus Transaksi & Saldo (Rekening Tetap)'),
+                            child: Text(
+                              'Hapus Transaksi & Saldo (Rekening Tetap)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           DropdownMenuItem(
                             value: 'full',
-                            child: Text('Reset Total (Hapus Rekening & Kategori Kustom)'),
+                            child: Text(
+                              'Reset Total (Hapus Rekening & Kategori)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ],
                         onChanged: (val) {
