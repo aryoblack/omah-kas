@@ -820,7 +820,7 @@ class _AppInfoCard extends ConsumerWidget {
                       : null,
                 ),
                 if (offline)
-                  const Text('Masukan akan disimpan di perangkat ini (SQLite).'),
+                  const Text('Masukan akan tersimpan di perangkat ini.'),
               ],
             ),
           ),
@@ -879,44 +879,104 @@ class _AppInfoCard extends ConsumerWidget {
   }
 
   Future<void> _showDonation(BuildContext context) async {
+    Future<void> copyText(String label, String value) async {
+      await Clipboard.setData(ClipboardData(text: value));
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$label berhasil disalin.')),
+      );
+    }
+
+    Future<void> openUrl(String url) async {
+      try {
+        await const MethodChannel('id.familyfinance.family_finance/updater')
+            .invokeMethod<void>('openExternalUrl', {'url': url});
+      } on PlatformException {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Tautan tidak dapat dibuka saat ini.')),
+        );
+      }
+    }
+
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Dukung pengembangan'),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('BCA\nSUNARYO — 0941051013'),
-            SizedBox(height: 14),
-            Text('Mandiri\nSUNARYO — 1250010047751'),
-            SizedBox(height: 14),
-            Text('WhatsApp: 085890344288'),
-          ],
+        title: const Text('Terima kasih sudah memakai OmahKas'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'OmahKas bisa digunakan gratis. Kalau aplikasi ini bermanfaat, '
+                'dukungan Anda membantu saya menyiapkan fitur berikutnya.',
+              ),
+              const SizedBox(height: 18),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.smart_display_outlined),
+                title: const Text('Subscribe YouTube'),
+                subtitle: const Text('youtube.com/@aryocoding'),
+                onTap: () => openUrl(
+                  'https://www.youtube.com/@aryocoding?sub_confirmation=1',
+                ),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.star_border_rounded),
+                title: const Text('Beri ⭐ untuk OmahKas di GitHub'),
+                subtitle: const Text('Bantu orang lain menemukan OmahKas'),
+                onTap: () => openUrl(
+                  'https://github.com/aryoblack/omah-kas',
+                ),
+              ),
+              const Divider(),
+              const Text('Atau dukung seikhlasnya melalui transfer:'),
+              const SizedBox(height: 10),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('BCA - SUNARYO'),
+                subtitle: const Text('0941051013'),
+                trailing: IconButton(
+                  tooltip: 'Salin nomor rekening BCA',
+                  icon: const Icon(Icons.copy_rounded),
+                  onPressed: () => copyText('Nomor rekening BCA', '0941051013'),
+                ),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Mandiri - SUNARYO'),
+                subtitle: const Text('1250010047751'),
+                trailing: IconButton(
+                  tooltip: 'Salin nomor rekening Mandiri',
+                  icon: const Icon(Icons.copy_rounded),
+                  onPressed: () => copyText(
+                    'Nomor rekening Mandiri',
+                    '1250010047751',
+                  ),
+                ),
+              ),
+              const Divider(),
+              const Text('Ada pertanyaan? Hubungi saya melalui WhatsApp.'),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.chat_outlined),
+                title: const Text('WhatsApp - 085890344288'),
+                trailing: IconButton(
+                  tooltip: 'Salin nomor WhatsApp',
+                  icon: const Icon(Icons.copy_rounded),
+                  onPressed: () => copyText('Nomor WhatsApp', '085890344288'),
+                ),
+                onTap: () => openUrl('https://wa.me/6285890344288'),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
-            onPressed: () async {
-              await Clipboard.setData(
-                const ClipboardData(text: '085890344288'),
-              );
-              if (dialogContext.mounted) Navigator.pop(dialogContext);
-            },
-            child: const Text('Salin WhatsApp'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              try {
-                await const MethodChannel('id.familyfinance.family_finance/updater')
-                    .invokeMethod<void>('openExternalUrl', {
-                  'url': 'https://wa.me/6285890344288',
-                });
-              } on PlatformException {
-                // Nomor tetap tersedia untuk disalin jika WhatsApp tidak dapat dibuka.
-              }
-              if (dialogContext.mounted) Navigator.pop(dialogContext);
-            },
-            child: const Text('Hubungi WhatsApp'),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Tutup'),
           ),
         ],
       ),

@@ -25,7 +25,7 @@ Aturan di `mobile/web/.htaccess` (ikut ter-copy ke `deploy/web/.htaccess`):
 ### A. Setup Backend Laravel (`backend/`)
 ```bash
 cd ~/public_html/finance.aryocoding.com
-git clone --depth 1 https://github.com/aryoblack/family-finance.git temp-repo
+git clone --depth 1 https://github.com/aryoblack/omah-kas.git temp-repo
 mv temp-repo/backend ./backend
 rm -rf temp-repo
 
@@ -74,7 +74,7 @@ php artisan route:cache
 ### D. Deploy Flutter Web & APK via Git
 ```bash
 cd ~/public_html/finance.aryocoding.com
-git clone --depth 1 https://github.com/aryoblack/family-finance.git temp-deploy
+git clone --depth 1 https://github.com/aryoblack/omah-kas.git temp-deploy
 cp -a temp-deploy/deploy/web/. ./
 mkdir -p downloads
 cp temp-deploy/deploy/downloads/family-finance-latest.apk ./downloads/
@@ -137,7 +137,7 @@ Di repository GitHub → **Settings** → **Secrets and variables** → **Action
 1. **Tarik update kode & bundle `deploy/`**:
    ```bash
    cd ~/public_html/finance.aryocoding.com
-   git clone --depth 1 https://github.com/aryoblack/family-finance.git temp-deploy
+   git clone --depth 1 https://github.com/aryoblack/omah-kas.git temp-deploy
    cp -a temp-deploy/deploy/web/. ./
    cp temp-deploy/deploy/downloads/family-finance-latest.apk ./downloads/
    # Jika ada update backend juga, sinkronkan folder backend/ lalu jalankan composer & migrate

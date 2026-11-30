@@ -37,7 +37,7 @@ class AppUpdateService {
   static const MethodChannel _channel =
       MethodChannel('id.familyfinance.family_finance/updater');
   static const String _githubManifestUrl =
-      'https://raw.githubusercontent.com/aryoblack/family-finance/main/deploy/app-version.json';
+      'https://raw.githubusercontent.com/aryoblack/omah-kas/main/deploy/app-version.json';
 
   final ApiClient apiClient;
   final Dio downloadDio;
@@ -169,7 +169,7 @@ class AppUpdateService {
       // Fallback to GitHub raw APK if hosting blocks direct APK download
       if (offlineBuild) rethrow;
       await downloadDio.download(
-        'https://github.com/aryoblack/family-finance/raw/main/deploy/downloads/family-finance-latest.apk',
+        'https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-latest.apk',
         filePath,
         onReceiveProgress: (received, total) {
           if (total > 0) onProgress((received / total).clamp(0.0, 1.0));
