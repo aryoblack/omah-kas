@@ -40,6 +40,8 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                     }
 
+                    "isOfflineBuild" -> result.success(BuildConfig.APP_MODE == "offline")
+
                     "getUpdateCacheDir" -> {
                         val updatesDir = File(cacheDir, "updates")
                         if (!updatesDir.exists()) {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/security/biometric_lock_service.dart';
+import '../../../../core/security/secure_storage_service.dart';
 import '../../../../core/sync/sync_engine.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -374,19 +375,49 @@ class FamilyManagementScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _showEditOfflineProfile(
+    BuildContext context,
+    WidgetRef ref,
+    String currentName,
+    String currentFamily,
+  ) async {
+    final name = TextEditingController(text: currentName);
+    final family = TextEditingController(text: currentFamily);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Profil & ruang keuangan'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'Nama Anda')),
+          TextField(controller: family, decoration: const InputDecoration(labelText: 'Nama ruang keuangan')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Simpan')),
+        ],
+      ),
+    );
+    if (saved == true && name.text.trim().isNotEmpty && family.text.trim().isNotEmpty) {
+      await ref.read(secureStorageProvider).saveOfflineProfile(name.text.trim(), family.text.trim());
+      await ref.read(authNotifierProvider.notifier).checkSession();
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(offlineBuildProvider);
     final authState = ref.watch(authNotifierProvider);
     final user = authState.user;
     final activeFamily = authState.activeFamily;
     final membersAsync = ref.watch(familyMembersProvider);
+    final offline = ref.watch(isOfflineBuildProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Keluarga & Hak Akses'),
+        title: Text(offline ? 'Aplikasi & Profil' : 'Keluarga & Hak Akses'),
         actions: [
-          IconButton(
+          if (!offline) IconButton(
             tooltip: 'Keluar Akun',
             icon: const Icon(Icons.logout_rounded),
             onPressed: () async {
@@ -473,17 +504,17 @@ class FamilyManagementScreen extends ConsumerWidget {
                       IconButton(
                         tooltip: 'Edit Profil',
                         icon: const Icon(Icons.edit_outlined, size: 18),
-                        onPressed: () => _showEditProfileDialog(
-                          context,
-                          ref,
-                          user?.name ?? '',
-                        ),
+                        onPressed: offline
+                            ? () => _showEditOfflineProfile(
+                                  context, ref, user?.name ?? '', activeFamily?.name ?? '',
+                                )
+                            : () => _showEditProfileDialog(context, ref, user?.name ?? ''),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
-                SectionHeader(
+                if (!offline) SectionHeader(
                   title: 'Keluarga Aktif',
                   trailing: TextButton.icon(
                     onPressed: () => context.push('/onboarding-family'),
@@ -499,7 +530,7 @@ class FamilyManagementScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                if (user != null)
+                if (!offline && user != null)
                   ...user.families.map((fam) {
                     final isSelected = fam.id == activeFamily?.id;
                     final primary = AppColors.primaryOf(context);
@@ -562,7 +593,7 @@ class FamilyManagementScreen extends ConsumerWidget {
                     );
                   }),
                 const SizedBox(height: AppSpacing.lg),
-                SectionHeader(
+                if (!offline) SectionHeader(
                   title: 'Anggota (${activeFamily?.name ?? ''})',
                   trailing: activeFamily != null
                       ? FilledButton.tonalIcon(
@@ -585,7 +616,7 @@ class FamilyManagementScreen extends ConsumerWidget {
                       : null,
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                membersAsync.when(
+                if (!offline) membersAsync.when(
                   loading: () => const LoadingSkeleton(itemCount: 3),
                   error: (err, _) => ErrorStateView(
                     message: err.toString(),
@@ -674,8 +705,18 @@ class FamilyManagementScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 const SectionHeader(title: 'Tampilan & Aplikasi'),
+                if (offline) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  ListTile(
+                    leading: const Icon(Icons.account_balance_wallet_outlined),
+                    title: const Text('Dompet & kategori'),
+                    subtitle: const Text('Kelola rekening dan kategori lokal'),
+                    onTap: () => context.push('/wallets'),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.sm),
-                Container(
+                if (!offline)
+                  Container(
                   decoration: BoxDecoration(
                     color: AppColors.surfaceOf(context),
                     borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
@@ -708,7 +749,9 @@ class FamilyManagementScreen extends ConsumerWidget {
                 _BiometricLockCard(),
                 const SizedBox(height: AppSpacing.sm),
                 _AppUpdateCard(),
-                if (activeFamily != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                const _AppInfoCard(),
+                if (!offline && activeFamily != null) ...[
                   const SizedBox(height: AppSpacing.xl),
                   const SectionHeader(title: 'Zona Berbahaya & Reset Data'),
                   const SizedBox(height: AppSpacing.sm),
@@ -725,6 +768,59 @@ class FamilyManagementScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _AppInfoCard extends StatelessWidget {
+  const _AppInfoCard();
+
+  Future<void> _show(BuildContext context, String title, String body) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: SelectableText(body),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Tutup'))],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: AppColors.surfaceOf(context),
+      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+      border: Border.all(color: AppColors.borderOf(context)),
+    ),
+    child: Column(children: [
+      ListTile(
+        leading: const Icon(Icons.info_outline_rounded),
+        title: const Text('Tentang OmahKas'),
+        subtitle: const Text('Pencatatan keuangan keluarga'),
+        onTap: () => _show(context, 'Tentang OmahKas', 'OmahKas membantu mencatat pemasukan, pengeluaran, rekening, dan anggaran keluarga. Data aplikasi disimpan di perangkat pada versi offline.'),
+      ),
+      const Divider(height: 1),
+      ListTile(
+        leading: const Icon(Icons.feedback_outlined),
+        title: const Text('Masukan untuk pengembang'),
+        subtitle: const Text('Kirim saran atau laporkan kendala'),
+        onTap: () => _show(context, 'Masukan untuk pengembang', 'Silakan kirim masukan melalui halaman proyek: https://github.com/aryoblack/family-finance/issues'),
+      ),
+      const Divider(height: 1),
+      ListTile(
+        leading: const Icon(Icons.favorite_border_rounded),
+        title: const Text('Dukung pengembangan'),
+        subtitle: const Text('Informasi donasi pengembang'),
+        onTap: () => _show(
+          context,
+          'Dukung pengembangan',
+          const String.fromEnvironment(
+            'DONATION_INFO',
+            defaultValue: 'Informasi donasi belum diatur oleh pengembang.',
+          ),
+        ),
+      ),
+    ]),
+  );
 }
 
 class _ThemeModeSelectorCard extends ConsumerWidget {

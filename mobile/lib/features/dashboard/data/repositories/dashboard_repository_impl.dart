@@ -3,6 +3,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../transactions/domain/entities/transaction_entity.dart';
 import '../../../wallets/domain/entities/wallet_entity.dart';
+import '../../../../core/utils/money_formatter.dart';
 
 class DashboardSummaryEntity {
   final String familyName;
@@ -99,10 +100,12 @@ class DashboardSummaryEntity {
 class DashboardRepository {
   final ApiClient apiClient;
   final AppDatabase localDb;
+  final bool offlineBuild;
 
   const DashboardRepository({
     required this.apiClient,
     required this.localDb,
+    required this.offlineBuild,
   });
 
   Future<DashboardSummaryEntity> fetchDashboard(
@@ -112,6 +115,7 @@ class DashboardRepository {
     final pendingCount = await localDb.getPendingOutboxCount(familyId);
 
     try {
+      if (offlineBuild) throw StateError('offline mode');
       final response = await apiClient.get('/dashboard');
       final data = response['data'] as Map<String, dynamic>;
 
@@ -137,8 +141,27 @@ class DashboardRepository {
     } catch (_) {
       final localWallets = await localDb.getWalletsByFamily(familyId);
       final localTxs = await localDb.getTransactionsByFamily(familyId);
+      var income = '0.00';
+      var expense = '0.00';
+      for (final tx in localTxs) {
+        final amount = tx['amount'].toString();
+        if (tx['type'] == 'income') {
+          income = MoneyFormatter.add(income, amount);
+        } else if (tx['type'] == 'expense') {
+          expense = MoneyFormatter.add(expense, amount);
+        }
+      }
+      var balance = '0.00';
+      for (final wallet in localWallets) {
+        if (wallet['is_excluded_from_total'] == 1) continue;
+        balance = MoneyFormatter.add(balance, wallet['cached_balance'].toString());
+      }
       return DashboardSummaryEntity(
         familyName: fallbackFamilyName,
+        totalBalance: balance,
+        monthlyIncome: income,
+        monthlyExpense: expense,
+        netCashflow: MoneyFormatter.subtract(income, expense),
         wallets: localWallets.map(WalletEntity.fromJson).toList(),
         recentTransactions:
             localTxs.take(10).map(TransactionEntity.fromJson).toList(),
@@ -153,5 +176,6 @@ final dashboardRepositoryProvider = Provider<DashboardRepository>((ref) {
   return DashboardRepository(
     apiClient: ref.watch(apiClientProvider),
     localDb: ref.watch(appDatabaseProvider),
+    offlineBuild: ref.watch(isOfflineBuildProvider),
   );
 });

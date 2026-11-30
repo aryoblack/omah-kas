@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../errors/app_exception.dart';
@@ -235,7 +236,40 @@ final apiBaseUrlProvider = Provider<String>((ref) {
   return raw.endsWith('/') ? raw : '$raw/';
 });
 
+final offlineBuildProvider = FutureProvider<bool>((ref) async {
+  try {
+    return await const MethodChannel('id.familyfinance.family_finance/updater')
+            .invokeMethod<bool>('isOfflineBuild') ??
+        false;
+  } catch (_) {
+    return false;
+  }
+});
+final isOfflineBuildProvider = Provider<bool>((ref) {
+  final state = ref.watch(offlineBuildProvider);
+  return switch (state) {
+    AsyncData(:final value) => value,
+    _ => false,
+  };
+});
+
 final dioProvider = Provider<Dio>((ref) {
+  ref.watch(offlineBuildProvider);
+  final offline = ref.watch(isOfflineBuildProvider);
+  if (offline) {
+    return Dio(BaseOptions(
+      connectTimeout: const Duration(milliseconds: 1),
+      receiveTimeout: const Duration(milliseconds: 1),
+      sendTimeout: const Duration(milliseconds: 1),
+      extra: {'offlineBuild': true},
+    ))..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      handler.reject(DioException(
+        requestOptions: options,
+        type: DioExceptionType.cancel,
+        message: 'Jaringan dinonaktifkan pada versi offline.',
+      ));
+    }));
+  }
   final baseUrl = ref.watch(apiBaseUrlProvider);
   return Dio(
     BaseOptions(

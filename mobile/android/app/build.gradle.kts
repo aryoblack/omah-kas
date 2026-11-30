@@ -37,6 +37,26 @@ android {
         versionName = flutter.versionName
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("online") {
+            dimension = "distribution"
+            applicationIdSuffix = ".online"
+            resValue("string", "app_name", "OmahKas")
+            buildConfigField("String", "APP_MODE", "\"online\"")
+        }
+        create("offline") {
+            dimension = "distribution"
+            applicationIdSuffix = ".offline"
+            resValue("string", "app_name", "OmahKas Offline")
+            buildConfigField("String", "APP_MODE", "\"offline\"")
+        }
+    }
+
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {
@@ -57,6 +77,7 @@ android {
             }
         }
     }
+
 }
 
 flutter {

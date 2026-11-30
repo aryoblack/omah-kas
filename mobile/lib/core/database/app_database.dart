@@ -167,6 +167,30 @@ class AppDatabase extends GeneratedDatabase {
     _initialized = true;
   }
 
+  Future<void> seedOfflineDefaults() async {
+    await ensureInitialized();
+    final existing = await getCategoriesByFamily(1);
+    if (existing.any((category) => category['uuid'] == 'offline-category-0')) return;
+    const defaults = <(String, String)>[
+      ('Gaji', 'income'), ('Bonus', 'income'), ('Lainnya', 'income'),
+      ('Makanan', 'expense'), ('Transportasi', 'expense'),
+      ('Belanja', 'expense'), ('Tagihan', 'expense'), ('Kesehatan', 'expense'),
+      ('Pendidikan', 'expense'), ('Lainnya', 'expense'),
+    ];
+    for (var i = 0; i < defaults.length; i++) {
+      await upsertCategory({
+        'uuid': 'offline-category-$i', 'family_id': 1,
+        'name': defaults[i].$1, 'type': defaults[i].$2,
+        'is_system': true, 'sort_order': i,
+      });
+    }
+  }
+
+  Future<int> nextOfflineId() async {
+    await ensureInitialized();
+    return DateTime.now().microsecondsSinceEpoch & 0x7fffffff;
+  }
+
   /// Recover any operations interrupted in 'syncing' state when app was closed or restarted.
   Future<void> recoverInterruptedSyncOperations(int familyId) async {
     await ensureInitialized();
@@ -228,11 +252,13 @@ class AppDatabase extends GeneratedDatabase {
   }) async {
     await ensureInitialized();
     final rows = await customSelect(
-      'SELECT * FROM local_wallets WHERE family_id = ? AND (server_id = ? OR server_id = ?)',
+      'SELECT * FROM local_wallets WHERE family_id = ? AND (server_id = ? OR uuid = ? OR server_id = ? OR uuid = ?)',
       variables: [
         Variable.withInt(familyId),
         Variable.withInt(walletId),
+        Variable.withString('offline-wallet-$walletId'),
         Variable.withInt(destinationWalletId ?? -1),
+        Variable.withString('offline-wallet-${destinationWalletId ?? -1}'),
       ],
     ).get();
 
@@ -241,7 +267,7 @@ class AppDatabase extends GeneratedDatabase {
       final srvId = data['server_id'] as int?;
       final currentBalance = (data['cached_balance'] ?? '0.00').toString();
 
-      if (srvId == walletId) {
+      if (srvId == walletId || data['uuid'] == 'offline-wallet-$walletId') {
         final newBal = type == 'income'
             ? MoneyFormatter.add(currentBalance, amountDecimal)
             : MoneyFormatter.subtract(currentBalance, amountDecimal);
@@ -254,7 +280,8 @@ class AppDatabase extends GeneratedDatabase {
         );
       } else if (type == 'transfer' &&
           destinationWalletId != null &&
-          srvId == destinationWalletId) {
+          (srvId == destinationWalletId ||
+              data['uuid'] == 'offline-wallet-$destinationWalletId')) {
         final newBal = MoneyFormatter.add(currentBalance, amountDecimal);
         await customUpdate(
           'UPDATE local_wallets SET cached_balance = ? WHERE uuid = ?',
@@ -262,6 +289,38 @@ class AppDatabase extends GeneratedDatabase {
             Variable.withString(newBal),
             Variable.withString(data['uuid'].toString()),
           ],
+        );
+      }
+    }
+  }
+
+  Future<void> reverseLocalWalletBalanceDelta({
+    required int familyId,
+    required int walletId,
+    required String type,
+    required String amountDecimal,
+    int? destinationWalletId,
+  }) async {
+    await ensureInitialized();
+    final wallets = await getWalletsByFamily(familyId);
+    for (final wallet in wallets) {
+      final id = wallet['server_id'] as int?;
+      final uuid = wallet['uuid'].toString();
+      final balance = wallet['cached_balance'].toString();
+      String? next;
+      if (id == walletId || uuid == 'offline-wallet-$walletId') {
+        next = type == 'income'
+            ? MoneyFormatter.subtract(balance, amountDecimal)
+            : MoneyFormatter.add(balance, amountDecimal);
+      }
+      if (type == 'transfer' && destinationWalletId != null &&
+          (id == destinationWalletId || uuid == 'offline-wallet-$destinationWalletId')) {
+        next = MoneyFormatter.subtract(balance, amountDecimal);
+      }
+      if (next != null) {
+        await customUpdate(
+          'UPDATE local_wallets SET cached_balance = ? WHERE uuid = ?',
+          variables: [Variable.withString(next), Variable.withString(uuid)],
         );
       }
     }
@@ -275,6 +334,44 @@ class AppDatabase extends GeneratedDatabase {
     ).get();
 
     return rows.map((row) => row.data).toList();
+  }
+
+  Future<void> updateLocalWallet(Map<String, dynamic> wallet) async {
+    await ensureInitialized();
+    await customUpdate(
+      'UPDATE local_wallets SET name = ?, type = ?, visibility = ?, institution_name = ?, initial_balance = ?, cached_balance = ? WHERE uuid = ?',
+      variables: [
+        Variable.withString(wallet['name'].toString()),
+        Variable.withString(wallet['type'].toString()),
+        Variable.withString(wallet['visibility'].toString()),
+        Variable(wallet['institution_name'] as String?),
+        Variable.withString(wallet['initial_balance'].toString()),
+        Variable.withString(wallet['cached_balance'].toString()),
+        Variable.withString(wallet['uuid'].toString()),
+      ],
+    );
+  }
+
+  Future<void> deleteLocalWallet(String uuid) async {
+    await ensureInitialized();
+    await customUpdate('DELETE FROM local_wallets WHERE uuid = ?', variables: [Variable.withString(uuid)]);
+  }
+
+  Future<void> deleteLocalCategory(String uuid) async {
+    await ensureInitialized();
+    await customUpdate('DELETE FROM local_categories WHERE uuid = ?', variables: [Variable.withString(uuid)]);
+  }
+
+  Future<void> updateLocalCategoryName(String uuid, String name) async {
+    await ensureInitialized();
+    await customUpdate(
+      'UPDATE local_categories SET name = ?, sync_status = ? WHERE uuid = ?',
+      variables: [
+        Variable.withString(name),
+        Variable.withString('local'),
+        Variable.withString(uuid),
+      ],
+    );
   }
 
   Future<void> upsertCategory(Map<String, dynamic> category) async {
@@ -406,6 +503,16 @@ class AppDatabase extends GeneratedDatabase {
 
   Future<void> deleteLocalTransaction(String uuid) async {
     await ensureInitialized();
+    final transaction = await getTransactionByUuid(uuid);
+    if (transaction != null && transaction['sync_status'] == 'local') {
+      await reverseLocalWalletBalanceDelta(
+        familyId: (transaction['family_id'] as int?) ?? 1,
+        walletId: (transaction['wallet_id'] as int?) ?? 0,
+        type: transaction['type'].toString(),
+        amountDecimal: transaction['amount'].toString(),
+        destinationWalletId: transaction['destination_wallet_id'] as int?,
+      );
+    }
     await customUpdate(
       'DELETE FROM local_transactions WHERE uuid = ?',
       variables: [Variable.withString(uuid)],

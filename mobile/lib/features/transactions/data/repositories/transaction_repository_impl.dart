@@ -7,10 +7,14 @@ import '../../domain/entities/transaction_entity.dart';
 class TransactionRepository {
   final ApiClient apiClient;
   final AppDatabase localDb;
+  final bool offlineBuild;
+  final Ref ref;
 
   const TransactionRepository({
     required this.apiClient,
     required this.localDb,
+    required this.offlineBuild,
+    required this.ref,
   });
 
   Future<List<TransactionEntity>> getTransactions({
@@ -21,7 +25,9 @@ class TransactionRepository {
     String? dateTo,
     int? walletId,
   }) async {
+    ref.watch(offlineBuildProvider);
     try {
+      if (offlineBuild) throw StateError('offline mode');
       final response = await apiClient.get(
         '/transactions',
         queryParameters: {
@@ -57,6 +63,12 @@ class TransactionRepository {
   }
 
   Future<TransactionEntity> getTransactionDetail(String uuid) async {
+    ref.watch(offlineBuildProvider);
+    if (offlineBuild) {
+      final local = await localDb.getTransactionByUuid(uuid);
+      if (local == null) throw StateError('Transaksi tidak ditemukan.');
+      return TransactionEntity.fromJson(local);
+    }
     final response = await apiClient.get('/transactions/$uuid');
     final data = response['data'] as Map<String, dynamic>;
     await localDb.upsertTransaction(data);
@@ -78,7 +90,10 @@ class TransactionRepository {
     String? description,
     String? notes,
   }) async {
+    ref.watch(offlineBuildProvider);
+    final isOffline = offlineBuild;
     final txUuid = const Uuid().v7();
+    final txId = offlineBuild ? txUuid.hashCode.abs() : null;
     final payload = <String, dynamic>{
       'uuid': txUuid,
       'type': type,
@@ -97,11 +112,13 @@ class TransactionRepository {
     // 1. Local-first save to SQLite so offline writes are immediately persisted and wallet balance is projected
     final optimisticRecord = <String, dynamic>{
       ...payload,
+      if (txId != null) 'id': txId,
+      if (txId != null) 'server_id': txId,
       'family_id': familyId,
       'wallet_name': walletName,
       'destination_wallet_name': destinationWalletName,
       'category_name': categoryName,
-      'sync_status': 'pending',
+      'sync_status': offlineBuild ? 'local' : 'pending',
       'revision': 1,
     };
     await localDb.upsertTransaction(optimisticRecord);
@@ -113,6 +130,9 @@ class TransactionRepository {
       destinationWalletId: destinationWalletId,
     );
 
+    if (isOffline) {
+      return TransactionEntity.fromJson(optimisticRecord);
+    }
     try {
       final endpoint =
           type == 'transfer' ? '/transactions/transfer' : '/transactions';
@@ -148,6 +168,7 @@ class TransactionRepository {
     String? description,
     String? notes,
   }) async {
+    ref.watch(offlineBuildProvider);
     final payload = <String, dynamic>{
       'type': type,
       'visibility': visibility,
@@ -160,6 +181,31 @@ class TransactionRepository {
       'notes': notes?.trim(),
     };
 
+    if (offlineBuild) {
+      final local = await localDb.getTransactionByUuid(uuid);
+      if (local == null) throw StateError('Transaksi tidak ditemukan.');
+      await localDb.reverseLocalWalletBalanceDelta(
+        familyId: (local['family_id'] as int?) ?? 1,
+        walletId: (local['wallet_id'] as int?) ?? walletId,
+        type: local['type'].toString(),
+        amountDecimal: local['amount'].toString(),
+        destinationWalletId: local['destination_wallet_id'] as int?,
+      );
+      await localDb.applyLocalWalletBalanceDelta(
+        familyId: (local['family_id'] as int?) ?? 1,
+        walletId: walletId,
+        type: type,
+        amountDecimal: amountDecimal,
+        destinationWalletId: destinationWalletId,
+      );
+      final updated = {
+        ...local, ...payload, 'uuid': uuid, 'family_id': local['family_id'],
+        'sync_status': 'local',
+      };
+      await localDb.upsertTransaction(updated);
+      return TransactionEntity.fromJson(updated);
+    }
+
     final response = await apiClient.put('/transactions/$uuid', data: payload);
     final serverData = response['data'] as Map<String, dynamic>;
     await localDb.upsertTransaction(serverData);
@@ -167,6 +213,11 @@ class TransactionRepository {
   }
 
   Future<void> deleteTransaction(String uuid) async {
+    ref.watch(offlineBuildProvider);
+    if (offlineBuild) {
+      await localDb.deleteLocalTransaction(uuid);
+      return;
+    }
     await apiClient.delete('/transactions/$uuid');
     await localDb.deleteLocalTransaction(uuid);
   }
@@ -188,5 +239,7 @@ final transactionRepositoryProvider = Provider<TransactionRepository>((ref) {
   return TransactionRepository(
     apiClient: ref.watch(apiClientProvider),
     localDb: ref.watch(appDatabaseProvider),
+    offlineBuild: ref.watch(isOfflineBuildProvider),
+    ref: ref,
   );
 });

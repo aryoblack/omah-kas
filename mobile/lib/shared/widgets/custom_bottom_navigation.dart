@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/network/api_client.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class CustomBottomNavigation extends StatelessWidget {
+class CustomBottomNavigation extends ConsumerWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
 
@@ -13,7 +15,9 @@ class CustomBottomNavigation extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(offlineBuildProvider);
+    final offline = ref.watch(isOfflineBuildProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = AppColors.surfaceOf(context);
     final border = AppColors.borderOf(context);
@@ -119,7 +123,7 @@ class CustomBottomNavigation extends StatelessWidget {
                   ),
                 ),
               ),
-              _NavItem(
+              if (!offline) _NavItem(
                 label: 'Laporan',
                 icon: Icons.bar_chart_outlined,
                 activeIcon: Icons.bar_chart_rounded,
@@ -129,9 +133,9 @@ class CustomBottomNavigation extends StatelessWidget {
                 onTap: () => onTap(3),
               ),
               _NavItem(
-                label: 'Keluarga',
-                icon: Icons.family_restroom_outlined,
-                activeIcon: Icons.family_restroom_rounded,
+                label: offline ? 'Aplikasi' : 'Keluarga',
+                icon: offline ? Icons.settings_outlined : Icons.family_restroom_outlined,
+                activeIcon: offline ? Icons.settings_rounded : Icons.family_restroom_rounded,
                 selected: currentIndex == 4,
                 activeColor: activeColor,
                 inactiveColor: inactiveColor,

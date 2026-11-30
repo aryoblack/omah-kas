@@ -14,6 +14,7 @@ import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/transaction_tile.dart';
 import '../../../../shared/widgets/wallet_card.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../../core/network/api_client.dart';
 import '../../data/repositories/dashboard_repository_impl.dart';
 
 final dashboardSummaryProvider =
@@ -61,7 +62,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(offlineBuildProvider);
     final summaryAsync = ref.watch(dashboardSummaryProvider);
+    final offline = ref.watch(isOfflineBuildProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -89,7 +92,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ],
         ),
         actions: [
-          summaryAsync.maybeWhen(
+          if (!offline) summaryAsync.maybeWhen(
             data: (summary) => Padding(
               padding: const EdgeInsets.only(right: AppSpacing.xs),
               child: SyncStatusBadge(
@@ -100,12 +103,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
             orElse: () => const SizedBox.shrink(),
           ),
-          IconButton(
+          if (!offline) IconButton(
             tooltip: 'Anggaran Bulanan',
             icon: const Icon(Icons.pie_chart_outline_rounded, size: 22),
             onPressed: () => context.push('/budgets'),
           ),
-          IconButton(
+          if (!offline) IconButton(
             tooltip: 'Notifikasi & Perencanaan',
             icon: const Icon(Icons.notifications_outlined, size: 22),
             onPressed: () => context.push('/planning'),

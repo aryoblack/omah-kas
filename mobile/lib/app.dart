@@ -7,6 +7,8 @@ import 'core/theme/app_colors.dart';
 import 'core/theme/app_spacing.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
+import 'core/network/api_client.dart';
+import 'features/auth/presentation/providers/auth_provider.dart';
 import 'shared/widgets/fintech_buttons.dart';
 
 class FamilyFinanceApp extends ConsumerStatefulWidget {
@@ -26,6 +28,8 @@ class _FamilyFinanceAppState extends ConsumerState<FamilyFinanceApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await ref.read(offlineBuildProvider.future);
+      await ref.read(authNotifierProvider.notifier).checkSession();
       ref.read(connectivitySyncCoordinatorProvider).start();
       final enabled =
           await ref.read(biometricLockServiceProvider).isLockEnabled();

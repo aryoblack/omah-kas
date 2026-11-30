@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/money_formatter.dart';
@@ -300,14 +301,15 @@ class WalletsScreen extends ConsumerWidget {
                         return;
                       }
                       try {
-                        await ref.read(apiClientProvider).put(
-                          '/wallets/${wallet.uuid}',
-                          data: {
-                            'name': nameCtrl.text.trim(),
-                            'visibility': selectedVisibility,
-                            'institution_name': institutionCtrl.text.trim(),
-                          },
-                        );
+                        await ref.read(walletAndCategoryRepositoryProvider).updateWalletLocal({
+                          'uuid': wallet.uuid,
+                          'name': nameCtrl.text.trim(),
+                          'type': wallet.type,
+                          'visibility': selectedVisibility,
+                          'institution_name': institutionCtrl.text.trim(),
+                          'initial_balance': wallet.initialBalance,
+                          'cached_balance': wallet.cachedBalance,
+                        });
                         if (ctx.mounted) {
                           Navigator.of(ctx).pop(true);
                         }
@@ -354,7 +356,7 @@ class WalletsScreen extends ConsumerWidget {
       return;
     }
     try {
-      await ref.read(apiClientProvider).delete('/wallets/${wallet.uuid}');
+      await ref.read(walletAndCategoryRepositoryProvider).deleteWallet(wallet.uuid);
       ref.invalidate(walletsListProvider);
       ref.invalidate(dashboardSummaryProvider);
       if (context.mounted) {
@@ -402,10 +404,15 @@ class WalletsScreen extends ConsumerWidget {
                 return;
               }
               try {
-                await ref.read(apiClientProvider).put(
-                  '/categories/${cat.uuid}',
-                  data: {'name': nameCtrl.text.trim()},
-                );
+                final isOffline = await ref.read(offlineBuildProvider.future);
+                if (isOffline) {
+                  await ref.read(appDatabaseProvider).updateLocalCategoryName(cat.uuid, nameCtrl.text.trim());
+                } else {
+                  await ref.read(apiClientProvider).put(
+                    '/categories/${cat.uuid}',
+                    data: {'name': nameCtrl.text.trim()},
+                  );
+                }
                 if (ctx.mounted) {
                   Navigator.of(ctx).pop(true);
                 }
@@ -447,7 +454,7 @@ class WalletsScreen extends ConsumerWidget {
       return;
     }
     try {
-      await ref.read(apiClientProvider).delete('/categories/${cat.uuid}');
+      await ref.read(walletAndCategoryRepositoryProvider).deleteCategory(cat.uuid);
       ref.invalidate(categoriesListProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

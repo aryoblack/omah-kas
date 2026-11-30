@@ -12,6 +12,7 @@ class AppVersionInfo {
   final int latestBuildNumber;
   final int minSupportedBuildNumber;
   final String apkUrl;
+  final String? offlineApkUrl;
   final String releaseNotes;
 
   const AppVersionInfo({
@@ -21,11 +22,12 @@ class AppVersionInfo {
     required this.latestBuildNumber,
     required this.minSupportedBuildNumber,
     required this.apkUrl,
+    this.offlineApkUrl,
     required this.releaseNotes,
   });
 
-  bool get hasUpdate =>
-      latestBuildNumber > currentBuildNumber && apkUrl.isNotEmpty;
+  bool get hasUpdate => latestBuildNumber > currentBuildNumber &&
+      (offlineApkUrl?.isNotEmpty == true || apkUrl.isNotEmpty);
 
   bool get isForceUpdate =>
       hasUpdate && currentBuildNumber < minSupportedBuildNumber;
@@ -39,10 +41,12 @@ class AppUpdateService {
 
   final ApiClient apiClient;
   final Dio downloadDio;
+  final bool offlineBuild;
 
   AppUpdateService({
     required this.apiClient,
     Dio? downloadDio,
+    this.offlineBuild = false,
   }) : downloadDio = downloadDio ?? Dio();
 
   bool get isAndroidSupported =>
@@ -66,15 +70,17 @@ class AppUpdateService {
   }
 
   Future<Map<String, dynamic>?> _fetchAndroidManifest() async {
-    try {
-      final response = await apiClient.get('/app-version');
-      final data = response['data'] as Map<String, dynamic>?;
-      final android = data?['android'] as Map<String, dynamic>?;
-      if (android != null) {
-        return android;
+    if (!offlineBuild) {
+      try {
+        final response = await apiClient.get('/app-version');
+        final data = response['data'] as Map<String, dynamic>?;
+        final android = data?['android'] as Map<String, dynamic>?;
+        if (android != null) {
+      return android;
+        }
+      } catch (_) {
+        // Fallback below if hosting WAF/endpoint blocks request
       }
-    } catch (_) {
-      // Fallback below if hosting WAF/endpoint blocks request
     }
 
     try {
@@ -120,6 +126,7 @@ class AppUpdateService {
         apkUrl: (android['apk_url'] as String?) ??
             (android['fallback_apk_url'] as String?) ??
             '',
+        offlineApkUrl: android['offline_apk_url'] as String?,
         releaseNotes: (android['release_notes'] as String?) ?? '',
       );
 
@@ -141,10 +148,16 @@ class AppUpdateService {
 
     final filePath =
         '$cacheDir/omahkas-v${info.latestVersion}-${info.latestBuildNumber}.apk';
+    final selectedApkUrl = offlineBuild
+        ? (info.offlineApkUrl ?? '')
+        : info.apkUrl;
+    if (selectedApkUrl.isEmpty) {
+      throw Exception('APK pembaruan untuk varian ini belum tersedia.');
+    }
 
     try {
       await downloadDio.download(
-        info.apkUrl,
+        selectedApkUrl,
         filePath,
         onReceiveProgress: (received, total) {
           if (total > 0) {
@@ -154,13 +167,12 @@ class AppUpdateService {
       );
     } catch (_) {
       // Fallback to GitHub raw APK if hosting blocks direct APK download
+      if (offlineBuild) rethrow;
       await downloadDio.download(
         'https://github.com/aryoblack/family-finance/raw/main/deploy/downloads/family-finance-latest.apk',
         filePath,
         onReceiveProgress: (received, total) {
-          if (total > 0) {
-            onProgress((received / total).clamp(0.0, 1.0));
-          }
+          if (total > 0) onProgress((received / total).clamp(0.0, 1.0));
         },
       );
     }
@@ -175,5 +187,12 @@ class AppUpdateService {
 }
 
 final appUpdateServiceProvider = Provider<AppUpdateService>((ref) {
-  return AppUpdateService(apiClient: ref.watch(apiClientProvider));
+  ref.watch(offlineBuildProvider);
+  final offline = ref.read(isOfflineBuildProvider);
+  return AppUpdateService(
+    apiClient: ref.watch(apiClientProvider),
+    // Update metadata is the only network check allowed in the offline build.
+    downloadDio: Dio(),
+    offlineBuild: offline,
+  );
 });

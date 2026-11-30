@@ -1,6 +1,7 @@
+import 'package:go_router/go_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import '../network/api_client.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/screens/family_onboarding_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
@@ -54,6 +55,7 @@ class _AuthRouterRefreshNotifier extends ChangeNotifier {
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
+  ref.watch(offlineBuildProvider);
   final refreshNotifier = _AuthRouterRefreshNotifier(ref);
   ref.onDispose(refreshNotifier.dispose);
 
@@ -85,10 +87,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/login',
         builder: (context, state) => const LoginScreen(),
       ),
-      GoRoute(
-        path: '/register',
-        builder: (context, state) => const RegisterScreen(),
-      ),
+      if (!ref.read(isOfflineBuildProvider))
+        GoRoute(
+          path: '/register',
+          builder: (context, state) => const RegisterScreen(),
+        ),
       GoRoute(
         path: '/onboarding-family',
         builder: (context, state) => const FamilyOnboardingScreen(),
@@ -97,22 +100,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/wallets',
         builder: (context, state) => const WalletsScreen(),
       ),
-      GoRoute(
-        path: '/budgets',
-        builder: (context, state) => const BudgetsScreen(),
-      ),
-      GoRoute(
-        path: '/activity-logs',
-        builder: (context, state) => const ActivityLogScreen(),
-      ),
-      GoRoute(
-        path: '/sync-center',
-        builder: (context, state) => const SyncConflictResolutionScreen(),
-      ),
-      GoRoute(
-        path: '/planning',
-        builder: (context, state) => const FinancialPlanningScreen(),
-      ),
+      if (!ref.read(isOfflineBuildProvider))
+        GoRoute(
+          path: '/budgets',
+          builder: (context, state) => const BudgetsScreen(),
+        ),
+      if (!ref.read(isOfflineBuildProvider))
+        GoRoute(
+          path: '/activity-logs',
+          builder: (context, state) => const ActivityLogScreen(),
+        ),
+      if (!ref.read(isOfflineBuildProvider))
+        GoRoute(
+          path: '/sync-center',
+          builder: (context, state) => const SyncConflictResolutionScreen(),
+        ),
+      if (!ref.read(isOfflineBuildProvider))
+        GoRoute(
+          path: '/planning',
+          builder: (context, state) => const FinancialPlanningScreen(),
+        ),
       GoRoute(
         path: '/transactions/:uuid',
         builder: (context, state) => TransactionDetailScreen(
@@ -148,7 +155,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          StatefulShellBranch(
+          if (!ref.read(isOfflineBuildProvider))
+            StatefulShellBranch(
             routes: [
               GoRoute(
                 path: '/reports',

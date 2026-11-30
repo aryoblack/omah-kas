@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
 import '../providers/auth_provider.dart';
 
@@ -54,9 +55,11 @@ class _FamilyOnboardingScreenState
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(offlineBuildProvider);
     final authState = ref.watch(authNotifierProvider);
     final theme = Theme.of(context);
     final primary = AppColors.primaryOf(context);
+    final offline = ref.watch(isOfflineBuildProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -112,7 +115,7 @@ class _FamilyOnboardingScreenState
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   Text(
-                    'Selamat Datang, ${authState.user?.name ?? 'Anggota'}!',
+                    offline ? 'Ubah ruang keuangan' : 'Selamat Datang, ${authState.user?.name ?? 'Anggota'}!',
                     style: theme.textTheme.headlineMedium,
                   ),
                   const SizedBox(height: AppSpacing.sm),
@@ -121,7 +124,7 @@ class _FamilyOnboardingScreenState
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: AppSpacing.xl),
-                  Container(
+                  if (!offline) Container(
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
                       color: AppColors.surfaceOf(context),
@@ -150,7 +153,7 @@ class _FamilyOnboardingScreenState
                       ],
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.xl),
+                  if (!offline) const SizedBox(height: AppSpacing.xl),
                   if (authState.errorMessage != null) ...[
                     Container(
                       padding: const EdgeInsets.all(AppSpacing.md),
@@ -169,7 +172,18 @@ class _FamilyOnboardingScreenState
                     ),
                     const SizedBox(height: AppSpacing.lg),
                   ],
-                  if (!_isJoinMode) ...[
+                  if (offline) ...[
+                    TextField(
+                      controller: _familyNameController,
+                      decoration: const InputDecoration(labelText: 'Nama ruang keuangan'),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    PrimaryButton(
+                      label: 'Mulai menggunakan OmahKas',
+                      icon: Icons.lock_outline_rounded,
+                      onPressed: _submit,
+                    ),
+                  ] else if (!_isJoinMode) ...[
                     TextField(
                       key: const Key('onboarding_family_name_field'),
                       controller: _familyNameController,

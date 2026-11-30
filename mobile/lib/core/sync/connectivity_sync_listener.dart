@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../database/app_database.dart';
+import '../network/api_client.dart';
 import 'sync_engine.dart';
 
 class ConnectivitySyncCoordinator {
@@ -14,7 +15,7 @@ class ConnectivitySyncCoordinator {
   ConnectivitySyncCoordinator(this.ref);
 
   void start() {
-    if (kIsWeb || _subscription != null) {
+    if (ref.read(isOfflineBuildProvider) || kIsWeb || _subscription != null) {
       return;
     }
     try {
@@ -63,6 +64,9 @@ class ConnectivitySyncCoordinator {
 final connectivitySyncCoordinatorProvider =
     Provider<ConnectivitySyncCoordinator>((ref) {
   final coordinator = ConnectivitySyncCoordinator(ref);
+  ref.listen(offlineBuildProvider, (previous, next) {
+    if (next is AsyncData<bool> && next.value) coordinator.dispose();
+  });
   ref.onDispose(coordinator.dispose);
   return coordinator;
 });

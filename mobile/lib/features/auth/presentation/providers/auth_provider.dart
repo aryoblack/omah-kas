@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_client.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/entities/user_entity.dart';
+import '../../../../core/database/app_database.dart';
+import '../../../../core/security/secure_storage_service.dart';
 
 enum AuthStatus { initial, unauthenticated, onboardingFamily, authenticated }
 
@@ -40,6 +42,7 @@ class AuthState {
 class AuthNotifier extends Notifier<AuthState> {
   @override
   AuthState build() {
+    ref.listen(offlineBuildProvider, (_, __) => _restoreOfflineSession());
     final sub =
         ref.read(sessionExpiredControllerProvider).stream.listen((_) {
       if (state.status != AuthStatus.unauthenticated) {
@@ -50,10 +53,53 @@ class AuthNotifier extends Notifier<AuthState> {
       }
     });
     ref.onDispose(sub.cancel);
-    return const AuthState(status: AuthStatus.unauthenticated);
+    Future.microtask(_restoreOfflineSession);
+    return const AuthState(status: AuthStatus.initial);
+  }
+
+  Future<void> _restoreOfflineSession() async {
+    if (!ref.read(isOfflineBuildProvider)) {
+      await checkSession();
+      return;
+    }
+    final storage = ref.read(secureStorageProvider);
+    final name = await storage.getOfflineUserName();
+    if (name == null || name.isEmpty) {
+      state = const AuthState(status: AuthStatus.unauthenticated);
+      return;
+    }
+    final family = await storage.getOfflineFamily();
+    state = AuthState(
+      status: AuthStatus.authenticated,
+      user: UserEntity(
+        id: 1,
+        uuid: 'offline-user',
+        name: name,
+        email: 'offline@local',
+        defaultFamilyId: 1,
+        families: [FamilySummaryEntity(
+          id: 1, uuid: 'offline-family', name: family ?? 'Keuangan Saya',
+        )],
+      ),
+    );
+  }
+
+  Future<bool> setupOffline({required String name, required String family}) async {
+    final cleanName = name.trim();
+    final cleanFamily = family.trim();
+    if (cleanName.isEmpty || cleanFamily.isEmpty) return false;
+    final storage = ref.read(secureStorageProvider);
+    await storage.saveOfflineProfile(cleanName, cleanFamily);
+    await ref.read(appDatabaseProvider).seedOfflineDefaults();
+    await _restoreOfflineSession();
+    return true;
   }
 
   Future<void> checkSession() async {
+    if (ref.read(isOfflineBuildProvider)) {
+      await _restoreOfflineSession();
+      return;
+    }
     state = state.copyWith(isLoading: true, clearError: true);
     final repo = ref.read(authRepositoryProvider);
     final user = await repo.restoreSession();
@@ -78,6 +124,7 @@ class AuthNotifier extends Notifier<AuthState> {
     required String email,
     required String password,
   }) async {
+    if (ref.read(isOfflineBuildProvider)) return false;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final repo = ref.read(authRepositoryProvider);
@@ -107,6 +154,7 @@ class AuthNotifier extends Notifier<AuthState> {
     String? phone,
     String? familyName,
   }) async {
+    if (ref.read(isOfflineBuildProvider)) return false;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final repo = ref.read(authRepositoryProvider);
@@ -136,6 +184,9 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<bool> createFamily(String familyName) async {
+    if (ref.read(isOfflineBuildProvider)) return setupOffline(
+      name: state.user?.name ?? 'Pengguna', family: familyName,
+    );
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final repo = ref.read(authRepositoryProvider);
@@ -156,6 +207,7 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<bool> acceptInvitation(String invitationCode) async {
+    if (ref.read(isOfflineBuildProvider)) return false;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final repo = ref.read(authRepositoryProvider);
@@ -176,6 +228,7 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> switchActiveFamily(int familyId) async {
+    if (ref.read(isOfflineBuildProvider)) return;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final repo = ref.read(authRepositoryProvider);
@@ -194,6 +247,11 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
+    if (ref.read(isOfflineBuildProvider)) {
+      await ref.read(secureStorageProvider).clearOfflineProfile();
+      state = const AuthState(status: AuthStatus.unauthenticated);
+      return;
+    }
     final repo = ref.read(authRepositoryProvider);
     await repo.logout();
     state = const AuthState(status: AuthStatus.unauthenticated);

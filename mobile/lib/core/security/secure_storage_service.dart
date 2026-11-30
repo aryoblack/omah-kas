@@ -12,12 +12,18 @@ abstract class SecureStorageDataSource {
   Future<void> clearActiveFamilyId();
 
   Future<String> getOrCreateDeviceId();
+  Future<String?> getOfflineUserName();
+  Future<String?> getOfflineFamily();
+  Future<void> saveOfflineProfile(String name, String family);
+  Future<void> clearOfflineProfile();
 }
 
 class FlutterSecureStorageDataSource implements SecureStorageDataSource {
   static const _keyAccessToken = 'ff_sanctum_access_token';
   static const _keyActiveFamilyId = 'ff_active_family_id';
   static const _keyDeviceId = 'ff_device_uuid';
+  static const _keyOfflineName = 'ff_offline_name';
+  static const _keyOfflineFamily = 'ff_offline_family';
 
   final FlutterSecureStorage _storage;
 
@@ -56,6 +62,21 @@ class FlutterSecureStorageDataSource implements SecureStorageDataSource {
     await _storage.write(key: _keyDeviceId, value: created);
     return created;
   }
+
+  @override
+  Future<String?> getOfflineUserName() => _storage.read(key: _keyOfflineName);
+  @override
+  Future<String?> getOfflineFamily() => _storage.read(key: _keyOfflineFamily);
+  @override
+  Future<void> saveOfflineProfile(String name, String family) async {
+    await _storage.write(key: _keyOfflineName, value: name);
+    await _storage.write(key: _keyOfflineFamily, value: family);
+  }
+  @override
+  Future<void> clearOfflineProfile() async {
+    await _storage.delete(key: _keyOfflineName);
+    await _storage.delete(key: _keyOfflineFamily);
+  }
 }
 
 class InMemorySecureStorageDataSource implements SecureStorageDataSource {
@@ -84,6 +105,14 @@ class InMemorySecureStorageDataSource implements SecureStorageDataSource {
 
   @override
   Future<String> getOrCreateDeviceId() async => _deviceId;
+  @override
+  Future<String?> getOfflineUserName() async => null;
+  @override
+  Future<String?> getOfflineFamily() async => null;
+  @override
+  Future<void> saveOfflineProfile(String name, String family) async {}
+  @override
+  Future<void> clearOfflineProfile() async {}
 }
 
 final secureStorageProvider = Provider<SecureStorageDataSource>((ref) {

@@ -5,6 +5,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/security/biometric_lock_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
 import '../providers/auth_provider.dart';
 
@@ -21,6 +22,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _canUseBiometricLogin = false;
+  final _offlineNameController = TextEditingController();
+  final _offlineFamilyController = TextEditingController();
 
   @override
   void initState() {
@@ -43,6 +46,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _offlineNameController.dispose();
+    _offlineFamilyController.dispose();
     super.dispose();
   }
 
@@ -192,9 +197,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(offlineBuildProvider);
     final authState = ref.watch(authNotifierProvider);
     final theme = Theme.of(context);
     final primary = AppColors.primaryOf(context);
+    final offline = ref.watch(isOfflineBuildProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -245,7 +252,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       style: theme.textTheme.bodyMedium,
                     ),
                     const SizedBox(height: AppSpacing.xxl),
-                    Container(
+                    if (offline) ...[
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.xl),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceOf(context),
+                          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+                          border: Border.all(color: AppColors.borderOf(context)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text('Mulai secara offline', style: theme.textTheme.titleMedium),
+                            const SizedBox(height: AppSpacing.md),
+                            TextField(controller: _offlineNameController, decoration: const InputDecoration(labelText: 'Nama Anda')),
+                            const SizedBox(height: AppSpacing.md),
+                            TextField(controller: _offlineFamilyController, decoration: const InputDecoration(labelText: 'Nama ruang keuangan')),
+                            const SizedBox(height: AppSpacing.lg),
+                            PrimaryButton(
+                              label: 'Mulai menggunakan OmahKas',
+                              icon: Icons.lock_outline_rounded,
+                              onPressed: () async {
+                                final ok = await ref.read(authNotifierProvider.notifier).setupOffline(
+                                  name: _offlineNameController.text,
+                                  family: _offlineFamilyController.text,
+                                );
+                                if (ok && context.mounted) context.go('/home');
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else Container(
                       padding: const EdgeInsets.all(AppSpacing.xl),
                       decoration: BoxDecoration(
                         color: AppColors.surfaceOf(context),
@@ -399,8 +437,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Wrap(
+                    if (!offline) const SizedBox(height: AppSpacing.lg),
+                    if (!offline) Wrap(
                       alignment: WrapAlignment.center,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
