@@ -1,11 +1,11 @@
 {
   "android": {
-    "latest_version": "1.1.4",
-    "latest_build_number": 15,
+    "latest_version": "1.2.0",
+    "latest_build_number": 16,
     "min_supported_build_number": 1,
     "apk_url": "https://finance.aryocoding.com/downloads/family-finance-latest.apk",
     "offline_apk_url": "https://finance.aryocoding.com/downloads/family-finance-offline-latest.apk",
     "fallback_apk_url": "https://github.com/aryoblack/family-finance/raw/main/deploy/downloads/family-finance-latest.apk",
-    "release_notes": "OmahKas v1.1.4: Perbaikan tampilan dropdown Mode Reset agar tidak keluar batas."
+    "release_notes": "OmahKas v1.2.0: Menu aplikasi offline diperbaiki, masukan pengembang tersimpan lokal atau dikirim ke server, dan informasi donasi ditambahkan."
   }
 }

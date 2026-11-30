@@ -924,7 +924,7 @@ class _AppInfoCard extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context, WidgetRef ref) => Container(
     decoration: BoxDecoration(
       color: AppColors.surfaceOf(context),
       borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
