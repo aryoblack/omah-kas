@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\BudgetController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DebtController;
+use App\Http\Controllers\Api\V1\DeveloperFeedbackController;
 use App\Http\Controllers\Api\V1\FamilyController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\NotificationController;
@@ -44,6 +45,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
     // Protected Application Endpoints
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
+        Route::post('/developer-feedback', [DeveloperFeedbackController::class, 'store'])
+            ->name('developer-feedback.store');
+
         // Family & Membership Endpoints
         Route::get('/families', [FamilyController::class, 'index'])->name('families.index');
         Route::post('/families', [FamilyController::class, 'store'])->name('families.store');

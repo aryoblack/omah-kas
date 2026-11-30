@@ -138,6 +138,17 @@ class AppDatabase extends GeneratedDatabase {
     ''');
 
     await customStatement('''
+      CREATE TABLE IF NOT EXISTS local_developer_feedback (
+        uuid TEXT PRIMARY KEY NOT NULL,
+        category TEXT NOT NULL,
+        message TEXT NOT NULL,
+        app_version TEXT,
+        platform TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await customStatement('''
       CREATE TABLE IF NOT EXISTS sync_metadata (
         family_id INTEGER PRIMARY KEY NOT NULL,
         device_uuid TEXT NOT NULL,
@@ -816,6 +827,31 @@ class AppDatabase extends GeneratedDatabase {
         variables: [Variable.withInt(familyId)],
       );
     }
+  }
+
+  Future<void> saveDeveloperFeedback({
+    required String uuid,
+    required String category,
+    required String message,
+    String? appVersion,
+    String? platform,
+  }) async {
+    await ensureInitialized();
+    await customInsert(
+      '''
+      INSERT INTO local_developer_feedback (
+        uuid, category, message, app_version, platform, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?)
+      ''',
+      variables: [
+        Variable.withString(uuid),
+        Variable.withString(category),
+        Variable.withString(message),
+        Variable(appVersion),
+        Variable(platform),
+        Variable.withString(DateTime.now().toIso8601String()),
+      ],
+    );
   }
 }
 

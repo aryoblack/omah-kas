@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/security/biometric_lock_service.dart';
 import '../../../../core/security/secure_storage_service.dart';
@@ -770,16 +773,152 @@ class FamilyManagementScreen extends ConsumerWidget {
   }
 }
 
-class _AppInfoCard extends StatelessWidget {
+class _AppInfoCard extends ConsumerWidget {
   const _AppInfoCard();
 
-  Future<void> _show(BuildContext context, String title, String body) async {
+  Future<void> _showFeedback(BuildContext context, WidgetRef ref) async {
+    final formKey = GlobalKey<FormState>();
+    final messageController = TextEditingController();
+    var category = 'suggestion';
+    var isSaving = false;
+    final offline = ref.read(isOfflineBuildProvider);
+    final messenger = ScaffoldMessenger.of(context);
+
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: SelectableText(body),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Tutup'))],
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Masukan untuk pengembang'),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: category,
+                  decoration: const InputDecoration(labelText: 'Jenis masukan'),
+                  items: const [
+                    DropdownMenuItem(value: 'suggestion', child: Text('Saran')),
+                    DropdownMenuItem(value: 'bug', child: Text('Laporkan kendala')),
+                    DropdownMenuItem(value: 'other', child: Text('Lainnya')),
+                  ],
+                  onChanged: (value) => setState(() => category = value ?? 'other'),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: messageController,
+                  minLines: 3,
+                  maxLines: 5,
+                  maxLength: 5000,
+                  decoration: const InputDecoration(
+                    labelText: 'Masukan',
+                    hintText: 'Tuliskan saran atau kendala yang Anda temui',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Masukan tidak boleh kosong'
+                      : null,
+                ),
+                if (offline)
+                  const Text('Masukan akan disimpan di perangkat ini (SQLite).'),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSaving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      if (!formKey.currentState!.validate()) return;
+                      setState(() => isSaving = true);
+                      try {
+                        if (offline) {
+                          await ref.read(appDatabaseProvider).saveDeveloperFeedback(
+                                uuid: const Uuid().v7(),
+                                category: category,
+                                message: messageController.text.trim(),
+                                platform: 'android-offline',
+                              );
+                        } else {
+                          await ref.read(apiClientProvider).post(
+                            '/developer-feedback',
+                            data: {
+                              'category': category,
+                              'message': messageController.text.trim(),
+                              'platform': 'android-online',
+                            },
+                          );
+                        }
+                        if (!dialogContext.mounted) return;
+                        Navigator.pop(dialogContext);
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(offline
+                                ? 'Masukan tersimpan di perangkat.'
+                                : 'Masukan berhasil dikirim.'),
+                          ),
+                        );
+                      } catch (error) {
+                        setState(() => isSaving = false);
+                        messenger.showSnackBar(
+                          SnackBar(content: Text('Masukan gagal disimpan: $error')),
+                        );
+                      }
+                    },
+              child: Text(isSaving ? 'Menyimpan…' : 'Kirim'),
+            ),
+          ],
+        ),
+      ),
+    );
+    messageController.dispose();
+  }
+
+  Future<void> _showDonation(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Dukung pengembangan'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('BCA\nSUNARYO — 0941051013'),
+            SizedBox(height: 14),
+            Text('Mandiri\nSUNARYO — 1250010047751'),
+            SizedBox(height: 14),
+            Text('WhatsApp: 085890344288'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(
+                const ClipboardData(text: '085890344288'),
+              );
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+            },
+            child: const Text('Salin WhatsApp'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              try {
+                await const MethodChannel('id.familyfinance.family_finance/updater')
+                    .invokeMethod<void>('openExternalUrl', {
+                  'url': 'https://wa.me/6285890344288',
+                });
+              } on PlatformException {
+                // Nomor tetap tersedia untuk disalin jika WhatsApp tidak dapat dibuka.
+              }
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+            },
+            child: const Text('Hubungi WhatsApp'),
+          ),
+        ],
       ),
     );
   }
@@ -796,28 +935,30 @@ class _AppInfoCard extends StatelessWidget {
         leading: const Icon(Icons.info_outline_rounded),
         title: const Text('Tentang OmahKas'),
         subtitle: const Text('Pencatatan keuangan keluarga'),
-        onTap: () => _show(context, 'Tentang OmahKas', 'OmahKas membantu mencatat pemasukan, pengeluaran, rekening, dan anggaran keluarga. Data aplikasi disimpan di perangkat pada versi offline.'),
+        onTap: () => showAboutDialog(
+          context: context,
+          applicationName: 'OmahKas',
+          applicationVersion: 'Pencatatan keuangan keluarga',
+          children: const [
+            Text('Mencatat pemasukan, pengeluaran, rekening, dan anggaran keluarga.'),
+            SizedBox(height: 8),
+            Text('Versi offline menyimpan data keuangan di database SQLite pada perangkat.'),
+          ],
+        ),
       ),
       const Divider(height: 1),
       ListTile(
         leading: const Icon(Icons.feedback_outlined),
         title: const Text('Masukan untuk pengembang'),
         subtitle: const Text('Kirim saran atau laporkan kendala'),
-        onTap: () => _show(context, 'Masukan untuk pengembang', 'Silakan kirim masukan melalui halaman proyek: https://github.com/aryoblack/family-finance/issues'),
+        onTap: () => _showFeedback(context, ref),
       ),
       const Divider(height: 1),
       ListTile(
         leading: const Icon(Icons.favorite_border_rounded),
         title: const Text('Dukung pengembangan'),
         subtitle: const Text('Informasi donasi pengembang'),
-        onTap: () => _show(
-          context,
-          'Dukung pengembangan',
-          const String.fromEnvironment(
-            'DONATION_INFO',
-            defaultValue: 'Informasi donasi belum diatur oleh pengembang.',
-          ),
-        ),
+        onTap: () => _showDonation(context),
       ),
     ]),
   );

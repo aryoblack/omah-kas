@@ -18,6 +18,7 @@ class CustomBottomNavigation extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(offlineBuildProvider);
     final offline = ref.watch(isOfflineBuildProvider);
+    final appsTabIndex = offline ? 3 : 4;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = AppColors.surfaceOf(context);
     final border = AppColors.borderOf(context);
@@ -136,10 +137,10 @@ class CustomBottomNavigation extends ConsumerWidget {
                 label: offline ? 'Aplikasi' : 'Keluarga',
                 icon: offline ? Icons.settings_outlined : Icons.family_restroom_outlined,
                 activeIcon: offline ? Icons.settings_rounded : Icons.family_restroom_rounded,
-                selected: currentIndex == 4,
+                selected: currentIndex == appsTabIndex,
                 activeColor: activeColor,
                 inactiveColor: inactiveColor,
-                onTap: () => onTap(4),
+                onTap: () => onTap(appsTabIndex),
               ),
             ],
           ),

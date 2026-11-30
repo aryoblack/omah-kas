@@ -42,6 +42,20 @@ class MainActivity : FlutterFragmentActivity() {
 
                     "isOfflineBuild" -> result.success(BuildConfig.APP_MODE == "offline")
 
+                    "openExternalUrl" -> {
+                        val url = call.argument<String>("url")
+                        if (url.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "url is required", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            result.success("opened")
+                        } catch (e: Exception) {
+                            result.error("OPEN_FAILED", e.message, null)
+                        }
+                    }
+
                     "getUpdateCacheDir" -> {
                         val updatesDir = File(cacheDir, "updates")
                         if (!updatesDir.exists()) {
