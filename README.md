@@ -1,6 +1,6 @@
-# Family Finance
+# OmahKas
 
-**Family Finance** adalah aplikasi pencatat dan pengelola keuangan keluarga *production-grade* berbasis **Flutter (Android & iOS)** dengan backend **Laravel REST API (`/api/v1`)**, buku besar mutasi rekening yang *immutable* (**Financial Ledger / `wallet_entries`**), dan arsitektur **Offline-First Hybrid Cloud Synchronization**.
+**OmahKas** adalah aplikasi pencatat dan pengelola keuangan keluarga *production-grade* berbasis **Flutter (Android & iOS)** dengan backend **Laravel REST API (`/api/v1`)**, buku besar mutasi rekening yang *immutable* (**Financial Ledger / `wallet_entries`**), dan arsitektur **Offline-First Hybrid Cloud Synchronization**.
 
 ---
 
@@ -19,7 +19,7 @@
 ## 2. Struktur Workspace
 
 ```text
-family-finance/
+OmahKas/
 │
 ├── backend/                      # Proyek Laravel REST API (/api/v1) [Dibangun mulai Phase 2]
 │
