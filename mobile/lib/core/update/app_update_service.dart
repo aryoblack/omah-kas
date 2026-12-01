@@ -26,8 +26,8 @@ class AppVersionInfo {
     required this.releaseNotes,
   });
 
-  bool get hasUpdate => latestBuildNumber > currentBuildNumber &&
-      (offlineApkUrl?.isNotEmpty == true || apkUrl.isNotEmpty);
+  bool get hasUpdate =>
+      latestBuildNumber > currentBuildNumber && apkUrl.isNotEmpty;
 
   bool get isForceUpdate =>
       hasUpdate && currentBuildNumber < minSupportedBuildNumber;
@@ -36,6 +36,8 @@ class AppVersionInfo {
 class AppUpdateService {
   static const MethodChannel _channel =
       MethodChannel('id.familyfinance.family_finance/updater');
+  static const String _hostedManifestUrl =
+      'https://finance.aryocoding.com/app-version.json';
   static const String _githubManifestUrl =
       'https://raw.githubusercontent.com/aryoblack/omah-kas/main/deploy/app-version.json';
 
@@ -76,28 +78,30 @@ class AppUpdateService {
         final data = response['data'] as Map<String, dynamic>?;
         final android = data?['android'] as Map<String, dynamic>?;
         if (android != null) {
-      return android;
+          return android;
         }
       } catch (_) {
         // Fallback below if hosting WAF/endpoint blocks request
       }
     }
 
-    try {
-      final resp = await downloadDio.get<dynamic>(
-        _githubManifestUrl,
-        options: Options(responseType: ResponseType.plain),
-      );
-      final raw = resp.data;
-      final decoded = raw is String
-          ? jsonDecode(raw) as Map<String, dynamic>
-          : raw as Map<String, dynamic>;
-      final android = decoded['android'] as Map<String, dynamic>?;
-      if (android != null) {
-        return android;
+    for (final manifestUrl in [_hostedManifestUrl, _githubManifestUrl]) {
+      try {
+        final resp = await downloadDio.get<dynamic>(
+          manifestUrl,
+          options: Options(responseType: ResponseType.plain),
+        );
+        final raw = resp.data;
+        final decoded = raw is String
+            ? jsonDecode(raw) as Map<String, dynamic>
+            : raw as Map<String, dynamic>;
+        final android = decoded['android'] as Map<String, dynamic>?;
+        if (android != null) {
+          return android;
+        }
+      } catch (_) {
+        // Coba sumber manifest berikutnya.
       }
-    } catch (_) {
-      return null;
     }
     return null;
   }
@@ -114,6 +118,10 @@ class AppUpdateService {
         return null;
       }
 
+      final onlineApkUrl = (android['apk_url'] as String?) ??
+          (android['fallback_apk_url'] as String?) ??
+          '';
+      final offlineApkUrl = (android['offline_apk_url'] as String?) ?? '';
       final info = AppVersionInfo(
         currentVersion: currentVersion,
         currentBuildNumber: currentBuildNumber,
@@ -123,10 +131,8 @@ class AppUpdateService {
                 currentBuildNumber,
         minSupportedBuildNumber:
             (android['min_supported_build_number'] as num?)?.toInt() ?? 1,
-        apkUrl: (android['apk_url'] as String?) ??
-            (android['fallback_apk_url'] as String?) ??
-            '',
-        offlineApkUrl: android['offline_apk_url'] as String?,
+        apkUrl: offlineBuild ? offlineApkUrl : onlineApkUrl,
+        offlineApkUrl: offlineApkUrl,
         releaseNotes: (android['release_notes'] as String?) ?? '',
       );
 

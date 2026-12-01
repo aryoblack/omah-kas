@@ -23,6 +23,7 @@ class AppVersionController extends Controller
                 'latest_build_number' => (int) ($android['latest_build_number'] ?? 1),
                 'min_supported_build_number' => (int) ($android['min_supported_build_number'] ?? 1),
                 'apk_url' => (string) ($android['apk_url'] ?? ''),
+                'offline_apk_url' => (string) ($android['offline_apk_url'] ?? ''),
                 'release_notes' => (string) ($android['release_notes'] ?? ''),
             ],
         ], 'Informasi versi aplikasi berhasil dimuat.');

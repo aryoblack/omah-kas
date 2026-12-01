@@ -146,6 +146,7 @@ jobs:
                     "APP_ANDROID_LATEST_BUILD" => (string) ($android["latest_build_number"] ?? ""),
                     "APP_ANDROID_MIN_BUILD" => (string) ($android["min_supported_build_number"] ?? ""),
                     "APP_ANDROID_APK_URL" => (string) ($android["apk_url"] ?? ""),
+                    "APP_ANDROID_OFFLINE_APK_URL" => (string) ($android["offline_apk_url"] ?? ""),
                     "APP_ANDROID_RELEASE_NOTES" => "\"" . str_replace("\"", "\\\"", (string) ($android["release_notes"] ?? "")) . "\"",
                   ];
                   foreach ($updates as $key => $val) {
