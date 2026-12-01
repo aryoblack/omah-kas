@@ -40,6 +40,10 @@ class AppUpdateService {
       'https://finance.aryocoding.com/app-version.json';
   static const String _githubManifestUrl =
       'https://raw.githubusercontent.com/aryoblack/omah-kas/main/deploy/app-version.json';
+  static const String _githubOnlineApkUrl =
+      'https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-latest.apk';
+  static const String _githubOfflineApkUrl =
+      'https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-offline-latest.apk';
 
   final ApiClient apiClient;
   final Dio downloadDio;
@@ -121,7 +125,9 @@ class AppUpdateService {
       final onlineApkUrl = (android['apk_url'] as String?) ??
           (android['fallback_apk_url'] as String?) ??
           '';
-      final offlineApkUrl = (android['offline_apk_url'] as String?) ?? '';
+      final offlineApkUrl = (android['offline_apk_url'] as String?) ??
+          (android['fallback_offline_apk_url'] as String?) ??
+          '';
       final info = AppVersionInfo(
         currentVersion: currentVersion,
         currentBuildNumber: currentBuildNumber,
@@ -161,26 +167,25 @@ class AppUpdateService {
       throw Exception('APK pembaruan untuk varian ini belum tersedia.');
     }
 
+    final fallbackApkUrl =
+        offlineBuild ? _githubOfflineApkUrl : _githubOnlineApkUrl;
+
+    Future<void> downloadFrom(String url) => downloadDio.download(
+          url,
+          filePath,
+          onReceiveProgress: (received, total) {
+            if (total > 0) {
+              onProgress((received / total).clamp(0.0, 1.0));
+            }
+          },
+        );
+
     try {
-      await downloadDio.download(
-        selectedApkUrl,
-        filePath,
-        onReceiveProgress: (received, total) {
-          if (total > 0) {
-            onProgress((received / total).clamp(0.0, 1.0));
-          }
-        },
-      );
+      await downloadFrom(selectedApkUrl);
     } catch (_) {
       // Fallback to GitHub raw APK if hosting blocks direct APK download
-      if (offlineBuild) rethrow;
-      await downloadDio.download(
-        'https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-latest.apk',
-        filePath,
-        onReceiveProgress: (received, total) {
-          if (total > 0) onProgress((received / total).clamp(0.0, 1.0));
-        },
-      );
+      if (selectedApkUrl == fallbackApkUrl) rethrow;
+      await downloadFrom(fallbackApkUrl);
     }
 
     final status = await _channel.invokeMethod<String>(

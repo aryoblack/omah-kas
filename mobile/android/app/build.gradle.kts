@@ -45,7 +45,6 @@ android {
     productFlavors {
         create("online") {
             dimension = "distribution"
-            applicationIdSuffix = ".online"
             resValue("string", "app_name", "OmahKas")
             buildConfigField("String", "APP_MODE", "\"online\"")
         }
