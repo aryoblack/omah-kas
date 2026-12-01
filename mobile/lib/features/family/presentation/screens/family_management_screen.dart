@@ -1,3 +1,6 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart'
+    show LicenseEntry, LicenseParagraph, LicenseRegistry;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -815,12 +818,20 @@ class _AppInfoCard extends ConsumerWidget {
                     hintText: 'Tuliskan saran atau kendala yang Anda temui',
                     border: OutlineInputBorder(),
                   ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Masukan tidak boleh kosong'
-                      : null,
+                  validator: (value) {
+                    final trimmed = value?.trim() ?? '';
+                    if (trimmed.isEmpty) return 'Masukan tidak boleh kosong';
+                    if (trimmed.length < 3) return 'Masukan minimal 3 karakter';
+                    return null;
+                  },
                 ),
-                if (offline)
-                  const Text('Masukan akan tersimpan di perangkat ini.'),
+                if (offline) ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Masukan akan dikirim ke server pengembang (perlu koneksi internet).',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ],
               ],
             ),
           ),
@@ -835,41 +846,85 @@ class _AppInfoCard extends ConsumerWidget {
                   : () async {
                       if (!formKey.currentState!.validate()) return;
                       setState(() => isSaving = true);
+                      final message = messageController.text.trim();
+                      final platform = offline
+                          ? 'android-offline'
+                          : 'android-online';
                       try {
+                        final (appVersion, _) = await AppUpdateService(
+                          apiClient: ref.read(apiClientProvider),
+                          offlineBuild: offline,
+                        ).getInstalledVersion();
+                        final payload = {
+                          'category': category,
+                          'message': message,
+                          'app_version': appVersion,
+                          'platform': platform,
+                        };
+                        var savedLocallyFallback = false;
+
                         if (offline) {
-                          await ref.read(appDatabaseProvider).saveDeveloperFeedback(
-                                uuid: const Uuid().v7(),
-                                category: category,
-                                message: messageController.text.trim(),
-                                platform: 'android-offline',
-                              );
-                        } else {
-                          await ref.read(apiClientProvider).post(
-                            '/developer-feedback',
-                            data: {
-                              'category': category,
-                              'message': messageController.text.trim(),
-                              'platform': 'android-online',
-                            },
+                          final configuredBaseUrl = ref.read(apiBaseUrlProvider);
+                          final isLocalDefault =
+                              configuredBaseUrl.contains('127.0.0.1') ||
+                              configuredBaseUrl.contains('localhost');
+                          final feedbackBaseUrl = isLocalDefault
+                              ? 'https://finance.aryocoding.com/api/v1/'
+                              : configuredBaseUrl;
+                          final directDio = Dio(
+                            BaseOptions(
+                              baseUrl: feedbackBaseUrl,
+                              connectTimeout: const Duration(seconds: 20),
+                              receiveTimeout: const Duration(seconds: 20),
+                              headers: const {
+                                'Accept': 'application/json',
+                                'Content-Type': 'application/json',
+                              },
+                            ),
                           );
+                          try {
+                            await directDio.post<Map<String, dynamic>>(
+                              'developer-feedback',
+                              data: payload,
+                            );
+                          } on DioException {
+                            await ref
+                                .read(appDatabaseProvider)
+                                .saveDeveloperFeedback(
+                                  uuid: const Uuid().v7(),
+                                  category: category,
+                                  message: message,
+                                  appVersion: appVersion,
+                                  platform: platform,
+                                );
+                            savedLocallyFallback = true;
+                          }
+                        } else {
+                          await ref
+                              .read(apiClientProvider)
+                              .post('/developer-feedback', data: payload);
                         }
                         if (!dialogContext.mounted) return;
                         Navigator.pop(dialogContext);
                         messenger.showSnackBar(
                           SnackBar(
-                            content: Text(offline
-                                ? 'Masukan tersimpan di perangkat.'
-                                : 'Masukan berhasil dikirim.'),
+                            content: Text(
+                              savedLocallyFallback
+                                  ? 'Belum ada koneksi internet. Masukan disimpan di perangkat.'
+                                  : 'Masukan berhasil dikirim ke pengembang.',
+                            ),
                           ),
                         );
                       } catch (error) {
                         setState(() => isSaving = false);
                         messenger.showSnackBar(
-                          SnackBar(content: Text('Masukan gagal disimpan: $error')),
+                          SnackBar(
+                            content: Text('Masukan gagal dikirim: $error'),
+                          ),
                         );
                       }
                     },
-              child: Text(isSaving ? 'Menyimpan…' : 'Kirim'),
+              child: Text(isSaving ? 'Mengirim…' : 'Kirim'),
             ),
           ],
         ),
@@ -983,6 +1038,75 @@ class _AppInfoCard extends ConsumerWidget {
     );
   }
 
+  Future<void> _showAbout(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.asset(
+                'assets/images/logo.png',
+                width: 44,
+                height: 44,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('OmahKas'),
+                  Text(
+                    'Pencatatan keuangan keluarga',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.normal,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'OmahKas membantu Anda dan keluarga mencatat pemasukan, '
+              'pengeluaran, rekening, serta anggaran bulanan dengan lebih rapi.',
+            ),
+            SizedBox(height: 10),
+            Text(
+              'Pada mode offline, seluruh data keuangan disimpan langsung di '
+              'perangkat Anda sehingga tetap bisa digunakan tanpa koneksi internet.',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const _OpenSourceLicensesPage(),
+                ),
+              );
+            },
+            child: const Text('Lihat Lisensi'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) => Container(
     decoration: BoxDecoration(
@@ -995,16 +1119,7 @@ class _AppInfoCard extends ConsumerWidget {
         leading: const Icon(Icons.info_outline_rounded),
         title: const Text('Tentang OmahKas'),
         subtitle: const Text('Pencatatan keuangan keluarga'),
-        onTap: () => showAboutDialog(
-          context: context,
-          applicationName: 'OmahKas',
-          applicationVersion: 'Pencatatan keuangan keluarga',
-          children: const [
-            Text('Mencatat pemasukan, pengeluaran, rekening, dan anggaran keluarga.'),
-            SizedBox(height: 8),
-            Text('Versi offline menyimpan data keuangan di database SQLite pada perangkat.'),
-          ],
-        ),
+        onTap: () => _showAbout(context),
       ),
       const Divider(height: 1),
       ListTile(
@@ -1532,6 +1647,247 @@ class _RoleBadge extends StatelessWidget {
           fontWeight: FontWeight.w700,
           letterSpacing: 0.4,
         ),
+      ),
+    );
+  }
+}
+
+class _OpenSourceLicensesPage extends StatefulWidget {
+  const _OpenSourceLicensesPage();
+
+  @override
+  State<_OpenSourceLicensesPage> createState() =>
+      _OpenSourceLicensesPageState();
+}
+
+class _OpenSourceLicensesPageState extends State<_OpenSourceLicensesPage> {
+  final TextEditingController _searchController = TextEditingController();
+  late final Future<List<MapEntry<String, List<LicenseEntry>>>> _licensesFuture;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _licensesFuture = _loadLicenses();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<List<MapEntry<String, List<LicenseEntry>>>> _loadLicenses() async {
+    final grouped = <String, List<LicenseEntry>>{};
+    await for (final entry in LicenseRegistry.licenses) {
+      for (final package in entry.packages) {
+        grouped.putIfAbsent(package, () => []).add(entry);
+      }
+    }
+    final sorted = grouped.entries.toList()
+      ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
+    return sorted;
+  }
+
+  Widget _buildLicenseBody(BuildContext context, List<LicenseEntry> entries) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      height: 1.45,
+      color: isDark
+          ? AppColors.textSecondaryDark
+          : AppColors.textSecondaryLight,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < entries.length; i++) ...[
+          if (i > 0) const Divider(height: 20),
+          for (final paragraph in entries[i].paragraphs)
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: 8,
+                left: paragraph.indent == LicenseParagraph.centeredIndent
+                    ? 0
+                    : paragraph.indent * 12.0,
+              ),
+              child: SelectableText(
+                paragraph.text,
+                textAlign: paragraph.indent == LicenseParagraph.centeredIndent
+                    ? TextAlign.center
+                    : TextAlign.start,
+                style: textStyle,
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Lisensi & Pustaka Terbuka')),
+      body: FutureBuilder<List<MapEntry<String, List<LicenseEntry>>>>(
+        future: _licensesFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 12),
+                  Text('Memuat daftar lisensi…'),
+                ],
+              ),
+            );
+          }
+
+          if (snapshot.hasError) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(AppSpacing.lg),
+                child: Text(
+                  'Daftar lisensi tidak dapat dimuat saat ini.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+
+          final allPackages = snapshot.data ?? const [];
+          final normalizedQuery = _query.trim().toLowerCase();
+          final filtered = normalizedQuery.isEmpty
+              ? allPackages
+              : allPackages
+                    .where((e) => e.key.toLowerCase().contains(normalizedQuery))
+                    .toList();
+
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceOf(context),
+                        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                        border: Border.all(color: AppColors.borderOf(context)),
+                      ),
+                      child: const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Tentang Lisensi Aplikasi',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
+                          SizedBox(height: 6),
+                          Text(
+                            'OmahKas dibangun menggunakan berbagai pustaka sumber '
+                            'terbuka (open-source). Terima kasih kepada para '
+                            'pengembang dan komunitas yang telah berkontribusi. '
+                            'Ketuk nama pustaka di bawah untuk membaca detail '
+                            'lisensi resminya.',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        hintText: 'Cari nama pustaka…',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _query.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Hapus pencarian',
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _query = '');
+                                },
+                              ),
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (value) => setState(() => _query = value),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: filtered.isEmpty
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(AppSpacing.lg),
+                          child: Text(
+                            'Tidak ada pustaka yang cocok dengan pencarian Anda.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          0,
+                          AppSpacing.md,
+                          AppSpacing.lg,
+                        ),
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final item = filtered[index];
+                          return Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceOf(context),
+                              borderRadius: BorderRadius.circular(
+                                AppSpacing.radiusMd,
+                              ),
+                              border: Border.all(
+                                color: AppColors.borderOf(context),
+                              ),
+                            ),
+                            child: ExpansionTile(
+                              shape: const Border(),
+                              collapsedShape: const Border(),
+                              tilePadding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                              ),
+                              childrenPadding: const EdgeInsets.fromLTRB(
+                                AppSpacing.md,
+                                0,
+                                AppSpacing.md,
+                                AppSpacing.md,
+                              ),
+                              title: Text(
+                                item.key,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text('${item.value.length} lisensi'),
+                              children: [_buildLicenseBody(context, item.value)],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -24,6 +24,9 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::get('/health', HealthController::class)->name('health');
     Route::get('/app-version', AppVersionController::class)->name('app-version');
+    Route::post('/developer-feedback', [DeveloperFeedbackController::class, 'store'])
+        ->middleware('throttle:api')
+        ->name('developer-feedback.store');
 
     // Authentication Public Endpoints (Protected by 'throttle:auth')
     Route::prefix('auth')->name('auth.')->group(function (): void {
@@ -45,9 +48,6 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
     // Protected Application Endpoints
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
-        Route::post('/developer-feedback', [DeveloperFeedbackController::class, 'store'])
-            ->name('developer-feedback.store');
-
         // Family & Membership Endpoints
         Route::get('/families', [FamilyController::class, 'index'])->name('families.index');
         Route::post('/families', [FamilyController::class, 'store'])->name('families.store');
