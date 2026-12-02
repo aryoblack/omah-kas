@@ -1689,36 +1689,208 @@ class _OpenSourceLicensesPageState extends State<_OpenSourceLicensesPage> {
     return sorted;
   }
 
-  Widget _buildLicenseBody(BuildContext context, List<LicenseEntry> entries) {
+  _LicenseSummary _summarizeLicense(List<LicenseEntry> entries) {
+    final fullText = entries
+        .expand((e) => e.paragraphs)
+        .map((p) => p.text)
+        .join('\n')
+        .toLowerCase();
+
+    if (fullText.contains('permission is hereby granted, free of charge')) {
+      return const _LicenseSummary(
+        label: 'Lisensi MIT',
+        shortNote: 'Gratis dipakai dengan mencantumkan pembuat asli',
+        plainExplanation:
+            'Komponen ini gratis dan boleh digunakan untuk aplikasi pribadi '
+            'maupun komersial. Syaratnya hanya tetap mencantumkan nama pembuat '
+            'aslinya, dan pembuat komponen tidak memberikan jaminan garansi resmi.',
+      );
+    }
+    if (fullText.contains('redistribution and use in source and binary forms')) {
+      return const _LicenseSummary(
+        label: 'Lisensi BSD',
+        shortNote: 'Gratis dipakai dengan mencantumkan pembuat asli',
+        plainExplanation:
+            'Komponen ini gratis digunakan dan dibagikan kembali, selama nama '
+            'pembuat aslinya tetap dicantumkan dan tidak memakai nama pembuat '
+            'untuk promosi tanpa izin tertulis. Pembuat tidak menanggung '
+            'garansi resmi.',
+      );
+    }
+    if (fullText.contains('apache license') ||
+        fullText.contains('apache.org/licenses/license-2.0')) {
+      return const _LicenseSummary(
+        label: 'Lisensi Apache 2.0',
+        shortNote: 'Gratis dipakai & dimodifikasi secara resmi',
+        plainExplanation:
+            'Komponen ini gratis digunakan, diubah, dan dibagikan kembali, '
+            'termasuk untuk aplikasi komersial. Pembuatnya juga memberikan '
+            'izin paten terkait, selama nama pembuat asli dan catatan '
+            'perubahan tetap dicantumkan.',
+      );
+    }
+    if (fullText.contains('permission to use, copy, modify, and/or distribute')) {
+      return const _LicenseSummary(
+        label: 'Lisensi ISC',
+        shortNote: 'Gratis dipakai dengan mencantumkan pembuat asli',
+        plainExplanation:
+            'Komponen ini gratis digunakan untuk keperluan apa pun, selama '
+            'pemberitahuan hak cipta aslinya tetap disertakan tanpa jaminan '
+            'garansi resmi.',
+      );
+    }
+    if (fullText.contains('mozilla public license')) {
+      return const _LicenseSummary(
+        label: 'Lisensi Mozilla (MPL 2.0)',
+        shortNote: 'Gratis dipakai; ubahan komponen ikut terbuka',
+        plainExplanation:
+            'Komponen ini gratis dipakai dalam aplikasi. Jika kode komponen '
+            'aslinya diubah, perubahan pada file tersebut harus ikut dibagikan '
+            'secara terbuka.',
+      );
+    }
+    if (fullText.contains('gnu general public license') ||
+        fullText.contains('gnu lesser general public license')) {
+      return const _LicenseSummary(
+        label: 'Lisensi GPL / LGPL',
+        shortNote: 'Berbagi kode terbuka sesuai aturan pembuat',
+        plainExplanation:
+            'Komponen ini bersifat terbuka (open-source). Penggunaan dan '
+            'perubahannya mengikuti aturan berbagi kode terbuka sesuai '
+            'ketentuan pembuat aslinya.',
+      );
+    }
+    if (fullText.contains('zlib') ||
+        fullText.contains('altered source versions must be plainly marked')) {
+      return const _LicenseSummary(
+        label: 'Lisensi Zlib',
+        shortNote: 'Gratis dipakai dengan catatan hak cipta',
+        plainExplanation:
+            'Komponen ini bebas digunakan secara gratis untuk keperluan apa '
+            'pun, selama tidak mengklaim sebagai buatan sendiri dan tetap '
+            'menyertakan catatan hak ciptanya.',
+      );
+    }
+    if (fullText.contains('unicode') && fullText.contains('copyright')) {
+      return const _LicenseSummary(
+        label: 'Lisensi Unicode',
+        shortNote: 'Standar teks gratis dengan hak cipta',
+        plainExplanation:
+            'Komponen standar teks dan bahasa ini gratis digunakan dan '
+            'dibagikan selama pemberitahuan hak cipta aslinya tetap disertakan.',
+      );
+    }
+
+    return const _LicenseSummary(
+      label: 'Lisensi Khusus',
+      shortNote: 'Ketentuan khusus dari pembuat komponen',
+      plainExplanation:
+          'Komponen ini memiliki izin penggunaan khusus dari pembuatnya. '
+          'Anda dapat melihat ketentuan lengkapnya pada teks asli di bawah.',
+    );
+  }
+
+  Widget _buildLicenseBody(
+    BuildContext context,
+    List<LicenseEntry> entries,
+    _LicenseSummary summary,
+  ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = AppColors.primaryOf(context);
     final textStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
       height: 1.45,
       color: isDark
           ? AppColors.textSecondaryDark
           : AppColors.textSecondaryLight,
     );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var i = 0; i < entries.length; i++) ...[
-          if (i > 0) const Divider(height: 20),
-          for (final paragraph in entries[i].paragraphs)
-            Padding(
-              padding: EdgeInsets.only(
-                bottom: 8,
-                left: paragraph.indent == LicenseParagraph.centeredIndent
-                    ? 0
-                    : paragraph.indent * 12.0,
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: AppColors.softTint(context, primary),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+            border: Border.all(color: primary.withValues(alpha: 0.25)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 18, color: primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Ringkasan Mudah Dipahami (${summary.label})',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        color: primary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              child: SelectableText(
-                paragraph.text,
-                textAlign: paragraph.indent == LicenseParagraph.centeredIndent
-                    ? TextAlign.center
-                    : TextAlign.start,
-                style: textStyle,
+              const SizedBox(height: 6),
+              Text(
+                summary.plainExplanation,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(height: 1.45),
               ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+            border: Border.all(color: AppColors.borderOf(context)),
+          ),
+          child: ExpansionTile(
+            shape: const Border(),
+            collapsedShape: const Border(),
+            tilePadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            childrenPadding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              0,
+              AppSpacing.md,
+              AppSpacing.md,
             ),
-        ],
+            title: const Text(
+              'Lihat teks lisensi asli (Bahasa Inggris)',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              'Ketentuan resmi dari pembuat (${entries.length} dokumen)',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            children: [
+              for (var i = 0; i < entries.length; i++) ...[
+                if (i > 0) const Divider(height: 20),
+                for (final paragraph in entries[i].paragraphs)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: 8,
+                      left: paragraph.indent == LicenseParagraph.centeredIndent
+                          ? 0
+                          : paragraph.indent * 12.0,
+                    ),
+                    child: SelectableText(
+                      paragraph.text,
+                      textAlign:
+                          paragraph.indent == LicenseParagraph.centeredIndent
+                          ? TextAlign.center
+                          : TextAlign.start,
+                      style: textStyle,
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -1726,7 +1898,7 @@ class _OpenSourceLicensesPageState extends State<_OpenSourceLicensesPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Lisensi & Pustaka Terbuka')),
+      appBar: AppBar(title: const Text('Lisensi & Komponen Aplikasi')),
       body: FutureBuilder<List<MapEntry<String, List<LicenseEntry>>>>(
         future: _licensesFuture,
         builder: (context, snapshot) {
@@ -1737,7 +1909,7 @@ class _OpenSourceLicensesPageState extends State<_OpenSourceLicensesPage> {
                 children: [
                   CircularProgressIndicator(),
                   SizedBox(height: 12),
-                  Text('Memuat daftar lisensi…'),
+                  Text('Menyiapkan daftar komponen…'),
                 ],
               ),
             );
@@ -1787,7 +1959,7 @@ class _OpenSourceLicensesPageState extends State<_OpenSourceLicensesPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Tentang Lisensi Aplikasi',
+                            'Apa Itu Halaman Ini?',
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 15,
@@ -1795,11 +1967,13 @@ class _OpenSourceLicensesPageState extends State<_OpenSourceLicensesPage> {
                           ),
                           SizedBox(height: 6),
                           Text(
-                            'OmahKas dibangun menggunakan berbagai pustaka sumber '
-                            'terbuka (open-source). Terima kasih kepada para '
-                            'pengembang dan komunitas yang telah berkontribusi. '
-                            'Ketuk nama pustaka di bawah untuk membaca detail '
-                            'lisensi resminya.',
+                            'OmahKas dibuat dengan bantuan berbagai komponen '
+                            'gratis yang dibagikan secara terbuka oleh para '
+                            'pengembang di seluruh dunia.\n\n'
+                            'Sebagai bentuk penghargaan, kami mencantumkan izin '
+                            'penggunaan (lisensi) dari setiap komponen tersebut. '
+                            'Ketuk nama komponen di bawah untuk melihat '
+                            'ringkasan yang mudah dipahami beserta teks resminya.',
                           ),
                         ],
                       ),
@@ -1808,7 +1982,7 @@ class _OpenSourceLicensesPageState extends State<_OpenSourceLicensesPage> {
                     TextField(
                       controller: _searchController,
                       decoration: InputDecoration(
-                        hintText: 'Cari nama pustaka…',
+                        hintText: 'Cari nama komponen…',
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: _query.isEmpty
                             ? null
@@ -1834,7 +2008,7 @@ class _OpenSourceLicensesPageState extends State<_OpenSourceLicensesPage> {
                         child: Padding(
                           padding: EdgeInsets.all(AppSpacing.lg),
                           child: Text(
-                            'Tidak ada pustaka yang cocok dengan pencarian Anda.',
+                            'Tidak ada komponen yang cocok dengan pencarian Anda.',
                             textAlign: TextAlign.center,
                           ),
                         ),
@@ -1850,6 +2024,7 @@ class _OpenSourceLicensesPageState extends State<_OpenSourceLicensesPage> {
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           final item = filtered[index];
+                          final summary = _summarizeLicense(item.value);
                           return Container(
                             decoration: BoxDecoration(
                               color: AppColors.surfaceOf(context),
@@ -1878,8 +2053,12 @@ class _OpenSourceLicensesPageState extends State<_OpenSourceLicensesPage> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              subtitle: Text('${item.value.length} lisensi'),
-                              children: [_buildLicenseBody(context, item.value)],
+                              subtitle: Text(
+                                '${summary.label} • ${summary.shortNote}',
+                              ),
+                              children: [
+                                _buildLicenseBody(context, item.value, summary),
+                              ],
                             ),
                           );
                         },
@@ -1891,4 +2070,16 @@ class _OpenSourceLicensesPageState extends State<_OpenSourceLicensesPage> {
       ),
     );
   }
+}
+
+class _LicenseSummary {
+  const _LicenseSummary({
+    required this.label,
+    required this.shortNote,
+    required this.plainExplanation,
+  });
+
+  final String label;
+  final String shortNote;
+  final String plainExplanation;
 }
