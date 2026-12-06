@@ -1,11 +1,27 @@
 {
   "android": {
-    "latest_version": "1.2.8",
-    "latest_build_number": 24,
+    "latest_version": "1.2.9",
+    "latest_build_number": 25,
     "min_supported_build_number": 1,
     "apk_url": "https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-latest.apk",
     "offline_apk_url": "https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-offline-latest.apk",
     "fallback_apk_url": "https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-latest.apk",
-    "release_notes": "OmahKas v1.2.8: Perbaikan migrasi ID kategori bawaan saat membuka sesi offline."
+    "release_notes": "OmahKas v1.2.9: Pemisahan jalur update versi online dan offline.",
+    "online": {
+      "latest_version": "1.2.9",
+      "latest_build_number": 25,
+      "min_supported_build_number": 1,
+      "apk_url": "https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-latest.apk",
+      "fallback_apk_url": "https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-latest.apk",
+      "release_notes": "OmahKas Online v1.2.9: Pemisahan jalur update versi online dan offline."
+    },
+    "offline": {
+      "latest_version": "1.2.9",
+      "latest_build_number": 25,
+      "min_supported_build_number": 1,
+      "apk_url": "https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-offline-latest.apk",
+      "fallback_apk_url": "https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-offline-latest.apk",
+      "release_notes": "OmahKas Offline v1.2.9: Pemisahan jalur update versi online dan offline."
+    }
   }
 }

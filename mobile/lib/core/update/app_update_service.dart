@@ -122,24 +122,40 @@ class AppUpdateService {
         return null;
       }
 
-      final onlineApkUrl = (android['apk_url'] as String?) ??
+      final channelNode = offlineBuild
+          ? (android['offline'] as Map<String, dynamic>?)
+          : (android['online'] as Map<String, dynamic>?);
+      final source = channelNode ?? android;
+
+      final onlineApkUrl = (source['apk_url'] as String?) ??
+          (source['fallback_apk_url'] as String?) ??
+          (android['apk_url'] as String?) ??
           (android['fallback_apk_url'] as String?) ??
           '';
-      final offlineApkUrl = (android['offline_apk_url'] as String?) ??
+      final offlineApkUrl = (source['offline_apk_url'] as String?) ??
+          (source['apk_url'] as String?) ??
+          (android['offline_apk_url'] as String?) ??
           (android['fallback_offline_apk_url'] as String?) ??
           '';
       final info = AppVersionInfo(
         currentVersion: currentVersion,
         currentBuildNumber: currentBuildNumber,
-        latestVersion: (android['latest_version'] as String?) ?? currentVersion,
+        latestVersion: (source['latest_version'] as String?) ??
+            (android['latest_version'] as String?) ??
+            currentVersion,
         latestBuildNumber:
-            (android['latest_build_number'] as num?)?.toInt() ??
+            (source['latest_build_number'] as num?)?.toInt() ??
+                (android['latest_build_number'] as num?)?.toInt() ??
                 currentBuildNumber,
         minSupportedBuildNumber:
-            (android['min_supported_build_number'] as num?)?.toInt() ?? 1,
+            (source['min_supported_build_number'] as num?)?.toInt() ??
+                (android['min_supported_build_number'] as num?)?.toInt() ??
+                1,
         apkUrl: offlineBuild ? offlineApkUrl : onlineApkUrl,
         offlineApkUrl: offlineApkUrl,
-        releaseNotes: (android['release_notes'] as String?) ?? '',
+        releaseNotes: (source['release_notes'] as String?) ??
+            (android['release_notes'] as String?) ??
+            '',
       );
 
       return info.hasUpdate ? info : null;
