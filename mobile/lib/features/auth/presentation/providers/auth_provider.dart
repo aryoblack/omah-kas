@@ -69,6 +69,7 @@ class AuthNotifier extends Notifier<AuthState> {
       return;
     }
     final family = await storage.getOfflineFamily();
+    await ref.read(appDatabaseProvider).seedOfflineDefaults();
     state = AuthState(
       status: AuthStatus.authenticated,
       user: UserEntity(
