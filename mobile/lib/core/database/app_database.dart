@@ -233,18 +233,39 @@ class AppDatabase extends GeneratedDatabase {
   Future<void> seedOfflineDefaults() async {
     await ensureInitialized();
     final existing = await getCategoriesByFamily(1);
-    if (existing.any((category) => category['uuid'] == 'offline-category-0')) return;
     const defaults = <(String, String)>[
       ('Gaji', 'income'), ('Bonus', 'income'), ('Lainnya', 'income'),
       ('Makanan', 'expense'), ('Transportasi', 'expense'),
       ('Belanja', 'expense'), ('Tagihan', 'expense'), ('Kesehatan', 'expense'),
       ('Pendidikan', 'expense'), ('Lainnya', 'expense'),
     ];
+    if (existing.any((category) => category['uuid'] == 'offline-category-0')) {
+      for (var i = 0; i < defaults.length; i++) {
+        final match = existing
+            .where((c) => c['uuid'] == 'offline-category-$i')
+            .firstOrNull;
+        if (match != null && match['server_id'] == null) {
+          await customUpdate(
+            'UPDATE local_categories SET server_id = ? WHERE uuid = ?',
+            variables: [
+              Variable.withInt(i + 1),
+              Variable.withString('offline-category-$i'),
+            ],
+          );
+        }
+      }
+      return;
+    }
     for (var i = 0; i < defaults.length; i++) {
       await upsertCategory({
-        'uuid': 'offline-category-$i', 'family_id': 1,
-        'name': defaults[i].$1, 'type': defaults[i].$2,
-        'is_system': true, 'sort_order': i,
+        'id': i + 1,
+        'server_id': i + 1,
+        'uuid': 'offline-category-$i',
+        'family_id': 1,
+        'name': defaults[i].$1,
+        'type': defaults[i].$2,
+        'is_system': true,
+        'sort_order': i,
       });
     }
   }
