@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -17,9 +18,24 @@ import '../../../wallets/presentation/screens/wallets_screen.dart';
 
 final planningOverviewProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+  ref.watch(offlineBuildProvider);
   final family = ref.watch(authNotifierProvider).activeFamily;
   if (family == null) {
     return <String, dynamic>{};
+  }
+  if (ref.watch(isOfflineBuildProvider)) {
+    final db = ref.watch(appDatabaseProvider);
+    final savings = await db.getSavingsGoalsByFamily(family.id);
+    final debts = await db.getDebtsByFamily(family.id);
+    final bills = await db.getBillsByFamily(family.id);
+    final recurring = await db.getRecurringTransactionsByFamily(family.id);
+    return {
+      'savings': savings,
+      'debts': debts,
+      'bills': bills,
+      'recurring': recurring,
+      'notifications': const [],
+    };
   }
   final api = ref.watch(apiClientProvider);
   final savingsResp = await api.get('/savings-goals');
@@ -100,7 +116,31 @@ class FinancialPlanningScreen extends ConsumerWidget {
                 return;
               }
               try {
-                if (isEdit) {
+                if (ref.read(isOfflineBuildProvider)) {
+                  final db = ref.read(appDatabaseProvider);
+                  final familyId =
+                      ref.read(authNotifierProvider).activeFamily?.id ?? 1;
+                  if (isEdit) {
+                    final goalId =
+                        (existing['uuid'] ?? existing['id'] ?? '').toString();
+                    await db.upsertSavingsGoal({
+                      ...existing,
+                      'uuid': goalId,
+                      'family_id': familyId,
+                      'name': nameCtrl.text.trim(),
+                      'target_amount': '$raw.00',
+                    });
+                  } else {
+                    final localId = await db.nextOfflineId();
+                    await db.upsertSavingsGoal({
+                      'uuid': 'offline-goal-$localId',
+                      'family_id': familyId,
+                      'name': nameCtrl.text.trim(),
+                      'target_amount': '$raw.00',
+                      'current_amount': '0.00',
+                    });
+                  }
+                } else if (isEdit) {
                   final goalId =
                       (existing['uuid'] ?? existing['id'] ?? '').toString();
                   await ref.read(apiClientProvider).put(
@@ -193,15 +233,21 @@ class FinancialPlanningScreen extends ConsumerWidget {
               }
               try {
                 final goalId = (goal['uuid'] ?? goal['id'] ?? '').toString();
-                await ref.read(apiClientProvider).post(
-                  '/savings-goals/$goalId/entries',
-                  data: {
-                    'direction': 'credit',
-                    'amount': '$raw.00',
-                    if (notesCtrl.text.trim().isNotEmpty)
-                      'notes': notesCtrl.text.trim(),
-                  },
-                );
+                if (ref.read(isOfflineBuildProvider)) {
+                  await ref
+                      .read(appDatabaseProvider)
+                      .addSavingsDepositOffline(goalId, '$raw.00');
+                } else {
+                  await ref.read(apiClientProvider).post(
+                    '/savings-goals/$goalId/entries',
+                    data: {
+                      'direction': 'credit',
+                      'amount': '$raw.00',
+                      if (notesCtrl.text.trim().isNotEmpty)
+                        'notes': notesCtrl.text.trim(),
+                    },
+                  );
+                }
                 if (ctx.mounted) {
                   Navigator.of(ctx).pop(true);
                 }
@@ -244,7 +290,11 @@ class FinancialPlanningScreen extends ConsumerWidget {
     }
     try {
       final goalId = (goal['uuid'] ?? goal['id'] ?? '').toString();
-      await ref.read(apiClientProvider).delete('/savings-goals/$goalId');
+      if (ref.read(isOfflineBuildProvider)) {
+        await ref.read(appDatabaseProvider).deleteLocalSavingsGoal(goalId);
+      } else {
+        await ref.read(apiClientProvider).delete('/savings-goals/$goalId');
+      }
       ref.invalidate(planningOverviewProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -346,7 +396,33 @@ class FinancialPlanningScreen extends ConsumerWidget {
                   return;
                 }
                 try {
-                  if (isEdit) {
+                  if (ref.read(isOfflineBuildProvider)) {
+                    final db = ref.read(appDatabaseProvider);
+                    final familyId =
+                        ref.read(authNotifierProvider).activeFamily?.id ?? 1;
+                    if (isEdit) {
+                      final debtId =
+                          (existing['uuid'] ?? existing['id'] ?? '').toString();
+                      await db.upsertDebt({
+                        ...existing,
+                        'uuid': debtId,
+                        'family_id': familyId,
+                        'counterparty_name': nameCtrl.text.trim(),
+                        'principal_amount': '$raw.00',
+                      });
+                    } else {
+                      final localId = await db.nextOfflineId();
+                      await db.upsertDebt({
+                        'uuid': 'offline-debt-$localId',
+                        'family_id': familyId,
+                        'type': selectedType,
+                        'counterparty_name': nameCtrl.text.trim(),
+                        'principal_amount': '$raw.00',
+                        'remaining_amount': '$raw.00',
+                        'status': 'active',
+                      });
+                    }
+                  } else if (isEdit) {
                     final debtId =
                         (existing['uuid'] ?? existing['id'] ?? '').toString();
                     await ref.read(apiClientProvider).put(
@@ -430,10 +506,16 @@ class FinancialPlanningScreen extends ConsumerWidget {
               }
               try {
                 final debtId = (debt['uuid'] ?? debt['id'] ?? '').toString();
-                await ref.read(apiClientProvider).post(
-                  '/debts/$debtId/payments',
-                  data: {'amount': '$raw.00'},
-                );
+                if (ref.read(isOfflineBuildProvider)) {
+                  await ref
+                      .read(appDatabaseProvider)
+                      .addDebtPaymentOffline(debtId, '$raw.00');
+                } else {
+                  await ref.read(apiClientProvider).post(
+                    '/debts/$debtId/payments',
+                    data: {'amount': '$raw.00'},
+                  );
+                }
                 if (ctx.mounted) {
                   Navigator.of(ctx).pop(true);
                 }
@@ -476,7 +558,11 @@ class FinancialPlanningScreen extends ConsumerWidget {
     }
     try {
       final debtId = (debt['uuid'] ?? debt['id'] ?? '').toString();
-      await ref.read(apiClientProvider).delete('/debts/$debtId');
+      if (ref.read(isOfflineBuildProvider)) {
+        await ref.read(appDatabaseProvider).deleteLocalDebt(debtId);
+      } else {
+        await ref.read(apiClientProvider).delete('/debts/$debtId');
+      }
       ref.invalidate(planningOverviewProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -610,7 +696,45 @@ class FinancialPlanningScreen extends ConsumerWidget {
                   return;
                 }
                 try {
-                  if (isEdit) {
+                  if (ref.read(isOfflineBuildProvider)) {
+                    final db = ref.read(appDatabaseProvider);
+                    final familyId =
+                        ref.read(authNotifierProvider).activeFamily?.id ?? 1;
+                    if (isEdit) {
+                      final billId =
+                          (existing['uuid'] ?? existing['id'] ?? '').toString();
+                      await db.upsertBill({
+                        ...existing,
+                        'uuid': billId,
+                        'family_id': familyId,
+                        'name': nameCtrl.text.trim(),
+                        'amount': '$raw.00',
+                        'next_due_date':
+                            dueDate.toIso8601String().substring(0, 10),
+                      });
+                    } else {
+                      if (selectedCategoryId == null) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          const SnackBar(
+                            content: Text('Silakan pilih kategori tagihan.'),
+                            backgroundColor: AppColors.expense,
+                          ),
+                        );
+                        return;
+                      }
+                      final localId = await db.nextOfflineId();
+                      await db.upsertBill({
+                        'uuid': 'offline-bill-$localId',
+                        'family_id': familyId,
+                        'category_id': selectedCategoryId,
+                        'name': nameCtrl.text.trim(),
+                        'amount': '$raw.00',
+                        'frequency': 'monthly',
+                        'next_due_date':
+                            dueDate.toIso8601String().substring(0, 10),
+                      });
+                    }
+                  } else if (isEdit) {
                     final billId =
                         (existing['uuid'] ?? existing['id'] ?? '').toString();
                     await ref.read(apiClientProvider).put(
@@ -688,7 +812,11 @@ class FinancialPlanningScreen extends ConsumerWidget {
     }
     try {
       final billId = (bill['uuid'] ?? bill['id'] ?? '').toString();
-      await ref.read(apiClientProvider).delete('/bills/$billId');
+      if (ref.read(isOfflineBuildProvider)) {
+        await ref.read(appDatabaseProvider).deleteLocalBill(billId);
+      } else {
+        await ref.read(apiClientProvider).delete('/bills/$billId');
+      }
       ref.invalidate(planningOverviewProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -881,7 +1009,40 @@ class FinancialPlanningScreen extends ConsumerWidget {
                     return;
                   }
                   try {
-                    if (isEdit) {
+                    if (ref.read(isOfflineBuildProvider)) {
+                      final db = ref.read(appDatabaseProvider);
+                      final familyId =
+                          ref.read(authNotifierProvider).activeFamily?.id ?? 1;
+                      if (isEdit) {
+                        final recId =
+                            (existing['uuid'] ?? existing['id'] ?? '')
+                                .toString();
+                        await db.upsertRecurringTransaction({
+                          ...existing,
+                          'uuid': recId,
+                          'family_id': familyId,
+                          'wallet_id': selectedWalletId,
+                          'category_id': effCat,
+                          'amount': '$raw.00',
+                          'frequency': selectedFreq,
+                          'description': descCtrl.text.trim(),
+                        });
+                      } else {
+                        final localId = await db.nextOfflineId();
+                        await db.upsertRecurringTransaction({
+                          'uuid': 'offline-rec-$localId',
+                          'family_id': familyId,
+                          'wallet_id': selectedWalletId,
+                          'category_id': effCat,
+                          'type': selectedType,
+                          'amount': '$raw.00',
+                          'frequency': selectedFreq,
+                          'next_run_date':
+                              DateTime.now().toIso8601String().substring(0, 10),
+                          'description': descCtrl.text.trim(),
+                        });
+                      }
+                    } else if (isEdit) {
                       final recId =
                           (existing['uuid'] ?? existing['id'] ?? '').toString();
                       await ref.read(apiClientProvider).put(
@@ -954,7 +1115,13 @@ class FinancialPlanningScreen extends ConsumerWidget {
     }
     try {
       final recId = (recurring['uuid'] ?? recurring['id'] ?? '').toString();
-      await ref.read(apiClientProvider).delete('/recurring-transactions/$recId');
+      if (ref.read(isOfflineBuildProvider)) {
+        await ref
+            .read(appDatabaseProvider)
+            .deleteLocalRecurringTransaction(recId);
+      } else {
+        await ref.read(apiClientProvider).delete('/recurring-transactions/$recId');
+      }
       ref.invalidate(planningOverviewProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1572,11 +1739,29 @@ class FinancialPlanningScreen extends ConsumerWidget {
                                           FilledButton.tonal(
                                             onPressed: () async {
                                               try {
-                                                await ref
-                                                    .read(apiClientProvider)
-                                                    .post(
-                                                      '/recurring-transactions/$recId/run',
-                                                    );
+                                                if (ref.read(
+                                                  isOfflineBuildProvider,
+                                                )) {
+                                                  final familyId = ref
+                                                          .read(
+                                                            authNotifierProvider,
+                                                          )
+                                                          .activeFamily
+                                                          ?.id ??
+                                                      1;
+                                                  await ref
+                                                      .read(appDatabaseProvider)
+                                                      .runRecurringTransactionOffline(
+                                                        familyId,
+                                                        r,
+                                                      );
+                                                } else {
+                                                  await ref
+                                                      .read(apiClientProvider)
+                                                      .post(
+                                                        '/recurring-transactions/$recId/run',
+                                                      );
+                                                }
                                                 ref.invalidate(
                                                   planningOverviewProvider,
                                                 );
@@ -1643,9 +1828,11 @@ class FinancialPlanningScreen extends ConsumerWidget {
                               alignment: Alignment.centerRight,
                               child: TextButton.icon(
                                 onPressed: () async {
-                                  await ref
-                                      .read(apiClientProvider)
-                                      .post('/notifications/read-all');
+                                  if (!ref.read(isOfflineBuildProvider)) {
+                                    await ref
+                                        .read(apiClientProvider)
+                                        .post('/notifications/read-all');
+                                  }
                                   ref.invalidate(planningOverviewProvider);
                                 },
                                 icon: const Icon(Icons.done_all_rounded, size: 18),

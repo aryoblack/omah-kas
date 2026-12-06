@@ -43,11 +43,12 @@ class WalletsScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
   ) async {
+    final isOffline = ref.read(isOfflineBuildProvider);
     final nameCtrl = TextEditingController();
     final institutionCtrl = TextEditingController();
     final initialBalanceCtrl = TextEditingController(text: '0');
     String selectedType = 'bank';
-    String selectedVisibility = 'shared';
+    String selectedVisibility = isOffline ? 'private' : 'shared';
 
     final created = await showModalBottomSheet<bool>(
       context: context,
@@ -111,28 +112,30 @@ class WalletsScreen extends ConsumerWidget {
                       },
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedVisibility,
-                      decoration: const InputDecoration(
-                        labelText: 'Visibilitas Rekening',
+                    if (!isOffline) ...[
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedVisibility,
+                        decoration: const InputDecoration(
+                          labelText: 'Visibilitas Rekening',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'shared',
+                            child: Text('Bersama Keluarga (Shared)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'private',
+                            child: Text('Pribadi (Private)'),
+                          ),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setModalState(() => selectedVisibility = val);
+                          }
+                        },
                       ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'shared',
-                          child: Text('Bersama Keluarga (Shared)'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'private',
-                          child: Text('Pribadi (Private)'),
-                        ),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          setModalState(() => selectedVisibility = val);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.md),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                     TextField(
                       controller: institutionCtrl,
                       decoration: const InputDecoration(
@@ -221,10 +224,11 @@ class WalletsScreen extends ConsumerWidget {
     WidgetRef ref,
     WalletEntity wallet,
   ) async {
+    final isOffline = ref.read(isOfflineBuildProvider);
     final nameCtrl = TextEditingController(text: wallet.name);
     final institutionCtrl =
         TextEditingController(text: wallet.institutionName ?? '');
-    String selectedVisibility = wallet.visibility;
+    String selectedVisibility = isOffline ? 'private' : wallet.visibility;
 
     final saved = await showModalBottomSheet<bool>(
       context: context,
@@ -258,28 +262,30 @@ class WalletsScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedVisibility,
-                    decoration: const InputDecoration(
-                      labelText: 'Visibilitas Rekening',
+                  if (!isOffline) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedVisibility,
+                      decoration: const InputDecoration(
+                        labelText: 'Visibilitas Rekening',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'shared',
+                          child: Text('Bersama Keluarga (Shared)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'private',
+                          child: Text('Pribadi (Private)'),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setModalState(() => selectedVisibility = val);
+                        }
+                      },
                     ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'shared',
-                        child: Text('Bersama Keluarga (Shared)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'private',
-                        child: Text('Pribadi (Private)'),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        setModalState(() => selectedVisibility = val);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   TextField(
                     controller: institutionCtrl,
                     decoration: const InputDecoration(

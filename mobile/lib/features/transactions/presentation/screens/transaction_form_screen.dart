@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/thousands_separator_formatter.dart';
@@ -120,7 +121,9 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           await ref.read(transactionRepositoryProvider).createTransaction(
                 familyId: family.id,
                 type: _selectedType,
-                visibility: _selectedVisibility,
+                visibility: ref.read(isOfflineBuildProvider)
+                    ? 'private'
+                    : _selectedVisibility,
                 walletId: walletId,
                 walletName: selectedWallet?.name,
                 destinationWalletId: _selectedDestinationWalletId,
@@ -400,29 +403,31 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                DropdownButtonFormField<String>(
-                  initialValue: _selectedVisibility,
-                  decoration: const InputDecoration(
-                    labelText: 'Visibilitas Transaksi',
-                    prefixIcon: Icon(Icons.visibility_outlined),
+                if (!ref.watch(isOfflineBuildProvider)) ...[
+                  DropdownButtonFormField<String>(
+                    initialValue: _selectedVisibility,
+                    decoration: const InputDecoration(
+                      labelText: 'Visibilitas Transaksi',
+                      prefixIcon: Icon(Icons.visibility_outlined),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'shared',
+                        child: Text('Bersama Keluarga (Shared)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'private',
+                        child: Text('Pribadi (Private - Hanya Anda & Owner)'),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) {
+                        setState(() => _selectedVisibility = val);
+                      }
+                    },
                   ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'shared',
-                      child: Text('Bersama Keluarga (Shared)'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'private',
-                      child: Text('Pribadi (Private - Hanya Anda & Owner)'),
-                    ),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) {
-                      setState(() => _selectedVisibility = val);
-                    }
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 Container(
                   decoration: BoxDecoration(
                     color: AppColors.surfaceOf(context),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -15,11 +16,29 @@ import '../../../wallets/presentation/screens/wallets_screen.dart';
 
 final budgetsListProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(offlineBuildProvider);
   final family = ref.watch(authNotifierProvider).activeFamily;
   if (family == null) {
     return const [];
   }
   final now = DateTime.now();
+  if (ref.watch(isOfflineBuildProvider)) {
+    final db = ref.watch(appDatabaseProvider);
+    final list = await db.getBudgetsByFamily(
+      family.id,
+      periodYear: now.year,
+      periodMonth: now.month,
+    );
+    final enriched = <Map<String, dynamic>>[];
+    for (final budget in list) {
+      final progress = await db.getBudgetProgressOffline(family.id, budget);
+      enriched.add({
+        ...budget,
+        'progress': progress,
+      });
+    }
+    return enriched;
+  }
   final api = ref.watch(apiClientProvider);
   final resp = await api.get(
     '/budgets',
@@ -74,13 +93,51 @@ class BudgetsScreen extends ConsumerWidget {
   Future<void> _copyPreviousMonth(BuildContext context, WidgetRef ref) async {
     final now = DateTime.now();
     try {
-      await ref.read(apiClientProvider).post(
-        '/budgets/copy-previous',
-        data: {
-          'target_year': now.year,
-          'target_month': now.month,
-        },
-      );
+      if (ref.read(isOfflineBuildProvider)) {
+        final familyId = ref.read(authNotifierProvider).activeFamily?.id ?? 1;
+        final db = ref.read(appDatabaseProvider);
+        final prevMonth = now.month == 1 ? 12 : now.month - 1;
+        final prevYear = now.month == 1 ? now.year - 1 : now.year;
+        final prevBudgets = await db.getBudgetsByFamily(
+          familyId,
+          periodYear: prevYear,
+          periodMonth: prevMonth,
+        );
+        if (prevBudgets.isEmpty) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Tidak ada anggaran bulan lalu untuk disalin.'),
+                backgroundColor: AppColors.expense,
+              ),
+            );
+          }
+          return;
+        }
+        for (final prev in prevBudgets) {
+          final localId = await db.nextOfflineId();
+          await db.upsertBudget({
+            'uuid': 'offline-budget-$localId',
+            'id': localId,
+            'family_id': familyId,
+            'name': 'Anggaran ${now.month}/${now.year}',
+            'period_year': now.year,
+            'period_month': now.month,
+            'total_amount': prev['total_amount'] ?? '0.00',
+            'notes': prev['notes'],
+            'details': prev['details'] ?? const [],
+            'sync_status': 'local',
+          });
+        }
+      } else {
+        await ref.read(apiClientProvider).post(
+          '/budgets/copy-previous',
+          data: {
+            'target_year': now.year,
+            'target_month': now.month,
+          },
+        );
+      }
       ref.invalidate(budgetsListProvider);
       ref.invalidate(dashboardSummaryProvider);
       if (context.mounted) {
@@ -305,21 +362,56 @@ class BudgetsScreen extends ConsumerWidget {
                                   );
                                 }
 
-                                await ref.read(apiClientProvider).put(
-                                  '/budgets/$budgetId',
-                                  data: {
+                                if (ref.read(isOfflineBuildProvider)) {
+                                  final familyId = ref
+                                          .read(authNotifierProvider)
+                                          .activeFamily
+                                          ?.id ??
+                                      1;
+                                  final db = ref.read(appDatabaseProvider);
+                                  await db.upsertBudget({
+                                    'uuid': budgetId,
+                                    'id': targetBudget['id'],
+                                    'family_id': familyId,
                                     'name': (targetBudget['name'] ??
                                             'Anggaran ${now.month}/${now.year}')
                                         .toString(),
+                                    'period_year': targetBudget['period_year'] ??
+                                        now.year,
+                                    'period_month':
+                                        targetBudget['period_month'] ??
+                                            now.month,
                                     'total_amount':
                                         _formatMinorUnitsToDecimal(totalMinor),
                                     'details': mergedByCat.values.toList(),
-                                  },
-                                );
+                                    'sync_status': 'local',
+                                  });
+                                } else {
+                                  await ref.read(apiClientProvider).put(
+                                    '/budgets/$budgetId',
+                                    data: {
+                                      'name': (targetBudget['name'] ??
+                                              'Anggaran ${now.month}/${now.year}')
+                                          .toString(),
+                                      'total_amount':
+                                          _formatMinorUnitsToDecimal(totalMinor),
+                                      'details': mergedByCat.values.toList(),
+                                    },
+                                  );
+                                }
                               } else {
-                                await ref.read(apiClientProvider).post(
-                                  '/budgets',
-                                  data: {
+                                if (ref.read(isOfflineBuildProvider)) {
+                                  final familyId = ref
+                                          .read(authNotifierProvider)
+                                          .activeFamily
+                                          ?.id ??
+                                      1;
+                                  final db = ref.read(appDatabaseProvider);
+                                  final localId = await db.nextOfflineId();
+                                  await db.upsertBudget({
+                                    'uuid': 'offline-budget-$localId',
+                                    'id': localId,
+                                    'family_id': familyId,
                                     'period_year': now.year,
                                     'period_month': now.month,
                                     'name': 'Anggaran ${now.month}/${now.year}',
@@ -331,8 +423,26 @@ class BudgetsScreen extends ConsumerWidget {
                                         'alert_threshold_percent': 80,
                                       },
                                     ],
-                                  },
-                                );
+                                    'sync_status': 'local',
+                                  });
+                                } else {
+                                  await ref.read(apiClientProvider).post(
+                                    '/budgets',
+                                    data: {
+                                      'period_year': now.year,
+                                      'period_month': now.month,
+                                      'name': 'Anggaran ${now.month}/${now.year}',
+                                      'total_amount': newAmountDecimal,
+                                      'details': [
+                                        {
+                                          'category_id': selectedCategoryId,
+                                          'amount': newAmountDecimal,
+                                          'alert_threshold_percent': 80,
+                                        },
+                                      ],
+                                    },
+                                  );
+                                }
                               }
 
                               if (ctx.mounted) {
@@ -411,7 +521,27 @@ class BudgetsScreen extends ConsumerWidget {
     }
 
     try {
-      if (remainingDetails.isEmpty) {
+      if (ref.read(isOfflineBuildProvider)) {
+        final db = ref.read(appDatabaseProvider);
+        if (remainingDetails.isEmpty) {
+          await db.deleteLocalBudget(budgetId);
+        } else {
+          int totalMinor = 0;
+          for (final item in remainingDetails) {
+            totalMinor += MoneyFormatter.parseToMinorUnits(
+              item['amount'].toString(),
+            );
+          }
+          await db.upsertBudget({
+            ...budget,
+            'uuid': budgetId,
+            'name': budgetName,
+            'total_amount': _formatMinorUnitsToDecimal(totalMinor),
+            'details': remainingDetails,
+            'sync_status': 'local',
+          });
+        }
+      } else if (remainingDetails.isEmpty) {
         await ref.read(apiClientProvider).delete('/budgets/$budgetId');
       } else {
         int totalMinor = 0;
@@ -469,7 +599,11 @@ class BudgetsScreen extends ConsumerWidget {
       return;
     }
     try {
-      await ref.read(apiClientProvider).delete('/budgets/$budgetId');
+      if (ref.read(isOfflineBuildProvider)) {
+        await ref.read(appDatabaseProvider).deleteLocalBudget(budgetId);
+      } else {
+        await ref.read(apiClientProvider).delete('/budgets/$budgetId');
+      }
       ref.invalidate(budgetsListProvider);
       ref.invalidate(dashboardSummaryProvider);
       if (context.mounted) {

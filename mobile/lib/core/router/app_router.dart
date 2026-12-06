@@ -100,11 +100,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/wallets',
         builder: (context, state) => const WalletsScreen(),
       ),
-      if (!ref.read(isOfflineBuildProvider))
-        GoRoute(
-          path: '/budgets',
-          builder: (context, state) => const BudgetsScreen(),
-        ),
+      GoRoute(
+        path: '/budgets',
+        builder: (context, state) => const BudgetsScreen(),
+      ),
       if (!ref.read(isOfflineBuildProvider))
         GoRoute(
           path: '/activity-logs',
@@ -115,11 +114,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/sync-center',
           builder: (context, state) => const SyncConflictResolutionScreen(),
         ),
-      if (!ref.read(isOfflineBuildProvider))
-        GoRoute(
-          path: '/planning',
-          builder: (context, state) => const FinancialPlanningScreen(),
-        ),
+      GoRoute(
+        path: '/planning',
+        builder: (context, state) => const FinancialPlanningScreen(),
+      ),
       GoRoute(
         path: '/transactions/:uuid',
         builder: (context, state) => TransactionDetailScreen(

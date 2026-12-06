@@ -175,6 +175,58 @@ class AppDatabase extends GeneratedDatabase {
       )
     ''');
 
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS local_savings_goals (
+        uuid TEXT PRIMARY KEY NOT NULL,
+        family_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        target_amount TEXT NOT NULL DEFAULT '0.00',
+        current_amount TEXT NOT NULL DEFAULT '0.00',
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS local_debts (
+        uuid TEXT PRIMARY KEY NOT NULL,
+        family_id INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        counterparty_name TEXT NOT NULL,
+        principal_amount TEXT NOT NULL DEFAULT '0.00',
+        remaining_amount TEXT NOT NULL DEFAULT '0.00',
+        status TEXT NOT NULL DEFAULT 'active',
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS local_bills (
+        uuid TEXT PRIMARY KEY NOT NULL,
+        family_id INTEGER NOT NULL,
+        category_id INTEGER,
+        name TEXT NOT NULL,
+        amount TEXT NOT NULL DEFAULT '0.00',
+        frequency TEXT NOT NULL DEFAULT 'monthly',
+        next_due_date TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS local_recurring_transactions (
+        uuid TEXT PRIMARY KEY NOT NULL,
+        family_id INTEGER NOT NULL,
+        wallet_id INTEGER NOT NULL,
+        category_id INTEGER,
+        type TEXT NOT NULL,
+        amount TEXT NOT NULL DEFAULT '0.00',
+        frequency TEXT NOT NULL DEFAULT 'monthly',
+        next_run_date TEXT NOT NULL,
+        description TEXT,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
     _initialized = true;
   }
 
@@ -556,6 +608,454 @@ class AppDatabase extends GeneratedDatabase {
     );
   }
 
+  String _formatMinorUnitsToDecimal(int minorUnits) {
+    final isNeg = minorUnits < 0;
+    final absVal = minorUnits.abs();
+    final whole = absVal ~/ 100;
+    final frac = (absVal % 100).toString().padLeft(2, '0');
+    return '${isNeg ? '-' : ''}$whole.$frac';
+  }
+
+  Future<List<Map<String, dynamic>>> getBudgetsByFamily(
+    int familyId, {
+    int? periodYear,
+    int? periodMonth,
+  }) async {
+    await ensureInitialized();
+    final whereClauses = <String>['family_id = ?'];
+    final vars = <Variable>[Variable.withInt(familyId)];
+    if (periodYear != null) {
+      whereClauses.add('period_year = ?');
+      vars.add(Variable.withInt(periodYear));
+    }
+    if (periodMonth != null) {
+      whereClauses.add('period_month = ?');
+      vars.add(Variable.withInt(periodMonth));
+    }
+    final rows = await customSelect(
+      'SELECT * FROM local_budgets WHERE ${whereClauses.join(' AND ')} ORDER BY period_year DESC, period_month DESC, updated_at DESC',
+      variables: vars,
+    ).get();
+
+    return rows.map((row) {
+      final data = Map<String, dynamic>.from(row.data);
+      final detailsRaw = data['details_json'];
+      if (detailsRaw is String && detailsRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(detailsRaw);
+          data['details'] = decoded is List ? decoded : const [];
+        } catch (_) {
+          data['details'] = const [];
+        }
+      } else {
+        data['details'] = const [];
+      }
+      return data;
+    }).toList();
+  }
+
+  Future<Map<String, dynamic>?> getBudgetByUuid(String uuid) async {
+    await ensureInitialized();
+    final rows = await customSelect(
+      'SELECT * FROM local_budgets WHERE uuid = ? LIMIT 1',
+      variables: [Variable.withString(uuid)],
+    ).get();
+    if (rows.isEmpty) return null;
+    final data = Map<String, dynamic>.from(rows.first.data);
+    final detailsRaw = data['details_json'];
+    if (detailsRaw is String && detailsRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(detailsRaw);
+        data['details'] = decoded is List ? decoded : const [];
+      } catch (_) {
+        data['details'] = const [];
+      }
+    } else {
+      data['details'] = const [];
+    }
+    return data;
+  }
+
+  Future<void> deleteLocalBudget(String uuid) async {
+    await ensureInitialized();
+    await customUpdate(
+      'DELETE FROM local_budgets WHERE uuid = ?',
+      variables: [Variable.withString(uuid)],
+    );
+  }
+
+  Future<Map<String, dynamic>> getBudgetProgressOffline(
+    int familyId,
+    Map<String, dynamic> budget,
+  ) async {
+    await ensureInitialized();
+    final year = (budget['period_year'] as num?)?.toInt() ?? DateTime.now().year;
+    final month =
+        (budget['period_month'] as num?)?.toInt() ?? DateTime.now().month;
+    final monthPrefix = '$year-${month.toString().padLeft(2, '0')}';
+
+    final txs = await getTransactionsByFamily(familyId, type: 'expense');
+    final categories = await getCategoriesByFamily(familyId);
+    final categoryNames = <int, String>{};
+    for (final cat in categories) {
+      final cid = (cat['server_id'] ?? cat['id']) as int?;
+      if (cid != null) {
+        categoryNames[cid] = (cat['name'] ?? 'Kategori').toString();
+      }
+    }
+
+    final spentByCat = <int, int>{};
+    int totalActualSpentMinor = 0;
+    for (final tx in txs) {
+      final dateStr = (tx['transaction_date'] ?? '').toString();
+      if (!dateStr.startsWith(monthPrefix)) continue;
+      final amtMinor =
+          MoneyFormatter.parseToMinorUnits((tx['amount'] ?? '0.00').toString());
+      totalActualSpentMinor += amtMinor;
+      final cid = (tx['category_id'] as num?)?.toInt();
+      if (cid != null) {
+        spentByCat[cid] = (spentByCat[cid] ?? 0) + amtMinor;
+      }
+    }
+
+    final details = (budget['details'] is List)
+        ? (budget['details'] as List).whereType<Map<String, dynamic>>().toList()
+        : const <Map<String, dynamic>>[];
+
+    int allocatedCategoriesMinor = 0;
+    int budgetedCategoriesSpentMinor = 0;
+    final budgetedCatIds = <int>{};
+    final categoryProgress = <Map<String, dynamic>>[];
+
+    for (final d in details) {
+      final cid = (d['category_id'] as num?)?.toInt();
+      if (cid == null) continue;
+      budgetedCatIds.add(cid);
+      final limitMinor =
+          MoneyFormatter.parseToMinorUnits((d['amount'] ?? '0.00').toString());
+      final spentMinor = spentByCat[cid] ?? 0;
+      allocatedCategoriesMinor += limitMinor;
+      budgetedCategoriesSpentMinor += spentMinor;
+      categoryProgress.add({
+        'category_id': cid,
+        'category_name': categoryNames[cid] ?? 'Kategori',
+        'budgeted_amount': _formatMinorUnitsToDecimal(limitMinor),
+        'actual_spent': _formatMinorUnitsToDecimal(spentMinor),
+      });
+    }
+
+    int unbudgetedSpentMinor = 0;
+    for (final entry in spentByCat.entries) {
+      if (!budgetedCatIds.contains(entry.key)) {
+        unbudgetedSpentMinor += entry.value;
+      }
+    }
+
+    return {
+      'allocated_categories_amount':
+          _formatMinorUnitsToDecimal(allocatedCategoriesMinor),
+      'total_budgeted_amount': (budget['total_amount'] ?? '0.00').toString(),
+      'budgeted_categories_spent':
+          _formatMinorUnitsToDecimal(budgetedCategoriesSpentMinor),
+      'total_actual_spent': _formatMinorUnitsToDecimal(totalActualSpentMinor),
+      'unbudgeted_categories_spent':
+          _formatMinorUnitsToDecimal(unbudgetedSpentMinor),
+      'categories': categoryProgress,
+    };
+  }
+
+  Future<List<Map<String, dynamic>>> getSavingsGoalsByFamily(
+    int familyId,
+  ) async {
+    await ensureInitialized();
+    final rows = await customSelect(
+      'SELECT * FROM local_savings_goals WHERE family_id = ? ORDER BY updated_at DESC',
+      variables: [Variable.withInt(familyId)],
+    ).get();
+    return rows.map((row) {
+      final data = Map<String, dynamic>.from(row.data);
+      final targetMinor = MoneyFormatter.parseToMinorUnits(
+        (data['target_amount'] ?? '0.00').toString(),
+      );
+      final currentMinor = MoneyFormatter.parseToMinorUnits(
+        (data['current_amount'] ?? '0.00').toString(),
+      );
+      final pct = targetMinor > 0
+          ? ((currentMinor * 100.0) / targetMinor).clamp(0.0, 100.0)
+          : 0.0;
+      data['progress_percent'] = pct.toStringAsFixed(1);
+      return data;
+    }).toList();
+  }
+
+  Future<void> upsertSavingsGoal(Map<String, dynamic> goal) async {
+    await ensureInitialized();
+    await customInsert(
+      '''
+      INSERT OR REPLACE INTO local_savings_goals (
+        uuid, family_id, name, target_amount, current_amount, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?)
+      ''',
+      variables: [
+        Variable.withString(goal['uuid'].toString()),
+        Variable.withInt((goal['family_id'] as int?) ?? 1),
+        Variable.withString((goal['name'] ?? 'Target Tabungan').toString()),
+        Variable.withString((goal['target_amount'] ?? '0.00').toString()),
+        Variable.withString((goal['current_amount'] ?? '0.00').toString()),
+        Variable.withString(DateTime.now().toIso8601String()),
+      ],
+    );
+  }
+
+  Future<void> addSavingsDepositOffline(
+    String uuid,
+    String amountDecimal,
+  ) async {
+    await ensureInitialized();
+    final rows = await customSelect(
+      'SELECT * FROM local_savings_goals WHERE uuid = ? LIMIT 1',
+      variables: [Variable.withString(uuid)],
+    ).get();
+    if (rows.isEmpty) return;
+    final current = MoneyFormatter.parseToMinorUnits(
+      (rows.first.data['current_amount'] ?? '0.00').toString(),
+    );
+    final delta = MoneyFormatter.parseToMinorUnits(amountDecimal);
+    await customUpdate(
+      'UPDATE local_savings_goals SET current_amount = ?, updated_at = ? WHERE uuid = ?',
+      variables: [
+        Variable.withString(_formatMinorUnitsToDecimal(current + delta)),
+        Variable.withString(DateTime.now().toIso8601String()),
+        Variable.withString(uuid),
+      ],
+    );
+  }
+
+  Future<void> deleteLocalSavingsGoal(String uuid) async {
+    await ensureInitialized();
+    await customUpdate(
+      'DELETE FROM local_savings_goals WHERE uuid = ?',
+      variables: [Variable.withString(uuid)],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getDebtsByFamily(int familyId) async {
+    await ensureInitialized();
+    final rows = await customSelect(
+      'SELECT * FROM local_debts WHERE family_id = ? ORDER BY updated_at DESC',
+      variables: [Variable.withInt(familyId)],
+    ).get();
+    return rows.map((row) => Map<String, dynamic>.from(row.data)).toList();
+  }
+
+  Future<void> upsertDebt(Map<String, dynamic> debt) async {
+    await ensureInitialized();
+    await customInsert(
+      '''
+      INSERT OR REPLACE INTO local_debts (
+        uuid, family_id, type, counterparty_name, principal_amount,
+        remaining_amount, status, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ''',
+      variables: [
+        Variable.withString(debt['uuid'].toString()),
+        Variable.withInt((debt['family_id'] as int?) ?? 1),
+        Variable.withString((debt['type'] ?? 'payable').toString()),
+        Variable.withString((debt['counterparty_name'] ?? '').toString()),
+        Variable.withString((debt['principal_amount'] ?? '0.00').toString()),
+        Variable.withString((debt['remaining_amount'] ?? '0.00').toString()),
+        Variable.withString((debt['status'] ?? 'active').toString()),
+        Variable.withString(DateTime.now().toIso8601String()),
+      ],
+    );
+  }
+
+  Future<void> addDebtPaymentOffline(String uuid, String amountDecimal) async {
+    await ensureInitialized();
+    final rows = await customSelect(
+      'SELECT * FROM local_debts WHERE uuid = ? LIMIT 1',
+      variables: [Variable.withString(uuid)],
+    ).get();
+    if (rows.isEmpty) return;
+    final remaining = MoneyFormatter.parseToMinorUnits(
+      (rows.first.data['remaining_amount'] ?? '0.00').toString(),
+    );
+    final payment = MoneyFormatter.parseToMinorUnits(amountDecimal);
+    final nextRemaining = (remaining - payment).clamp(0, remaining);
+    final nextStatus = nextRemaining == 0 ? 'settled' : 'active';
+    await customUpdate(
+      'UPDATE local_debts SET remaining_amount = ?, status = ?, updated_at = ? WHERE uuid = ?',
+      variables: [
+        Variable.withString(_formatMinorUnitsToDecimal(nextRemaining)),
+        Variable.withString(nextStatus),
+        Variable.withString(DateTime.now().toIso8601String()),
+        Variable.withString(uuid),
+      ],
+    );
+  }
+
+  Future<void> deleteLocalDebt(String uuid) async {
+    await ensureInitialized();
+    await customUpdate(
+      'DELETE FROM local_debts WHERE uuid = ?',
+      variables: [Variable.withString(uuid)],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getBillsByFamily(int familyId) async {
+    await ensureInitialized();
+    final rows = await customSelect(
+      'SELECT * FROM local_bills WHERE family_id = ? ORDER BY next_due_date ASC',
+      variables: [Variable.withInt(familyId)],
+    ).get();
+    return rows.map((row) => Map<String, dynamic>.from(row.data)).toList();
+  }
+
+  Future<void> upsertBill(Map<String, dynamic> bill) async {
+    await ensureInitialized();
+    await customInsert(
+      '''
+      INSERT OR REPLACE INTO local_bills (
+        uuid, family_id, category_id, name, amount, frequency, next_due_date, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ''',
+      variables: [
+        Variable.withString(bill['uuid'].toString()),
+        Variable.withInt((bill['family_id'] as int?) ?? 1),
+        Variable((bill['category_id'] as num?)?.toInt()),
+        Variable.withString((bill['name'] ?? 'Tagihan').toString()),
+        Variable.withString((bill['amount'] ?? '0.00').toString()),
+        Variable.withString((bill['frequency'] ?? 'monthly').toString()),
+        Variable.withString((bill['next_due_date'] ?? '').toString()),
+        Variable.withString(DateTime.now().toIso8601String()),
+      ],
+    );
+  }
+
+  Future<void> deleteLocalBill(String uuid) async {
+    await ensureInitialized();
+    await customUpdate(
+      'DELETE FROM local_bills WHERE uuid = ?',
+      variables: [Variable.withString(uuid)],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getRecurringTransactionsByFamily(
+    int familyId,
+  ) async {
+    await ensureInitialized();
+    final rows = await customSelect(
+      'SELECT * FROM local_recurring_transactions WHERE family_id = ? ORDER BY next_run_date ASC',
+      variables: [Variable.withInt(familyId)],
+    ).get();
+    return rows.map((row) => Map<String, dynamic>.from(row.data)).toList();
+  }
+
+  Future<void> upsertRecurringTransaction(Map<String, dynamic> rec) async {
+    await ensureInitialized();
+    await customInsert(
+      '''
+      INSERT OR REPLACE INTO local_recurring_transactions (
+        uuid, family_id, wallet_id, category_id, type, amount,
+        frequency, next_run_date, description, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ''',
+      variables: [
+        Variable.withString(rec['uuid'].toString()),
+        Variable.withInt((rec['family_id'] as int?) ?? 1),
+        Variable.withInt((rec['wallet_id'] as num?)?.toInt() ?? 0),
+        Variable((rec['category_id'] as num?)?.toInt()),
+        Variable.withString((rec['type'] ?? 'expense').toString()),
+        Variable.withString((rec['amount'] ?? '0.00').toString()),
+        Variable.withString((rec['frequency'] ?? 'monthly').toString()),
+        Variable.withString((rec['next_run_date'] ?? '').toString()),
+        Variable(rec['description'] as String?),
+        Variable.withString(DateTime.now().toIso8601String()),
+      ],
+    );
+  }
+
+  Future<void> deleteLocalRecurringTransaction(String uuid) async {
+    await ensureInitialized();
+    await customUpdate(
+      'DELETE FROM local_recurring_transactions WHERE uuid = ?',
+      variables: [Variable.withString(uuid)],
+    );
+  }
+
+  Future<void> runRecurringTransactionOffline(
+    int familyId,
+    Map<String, dynamic> rec,
+  ) async {
+    await ensureInitialized();
+    final localId = await nextOfflineId();
+    final walletId = (rec['wallet_id'] as num?)?.toInt() ?? 0;
+    final categoryId = (rec['category_id'] as num?)?.toInt();
+    final type = (rec['type'] ?? 'expense').toString();
+    final amount = (rec['amount'] ?? '0.00').toString();
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+
+    final wallets = await getWalletsByFamily(familyId);
+    final wallet = wallets
+        .where((w) =>
+            (w['server_id'] as int?) == walletId ||
+            w['uuid'] == 'offline-wallet-$walletId')
+        .firstOrNull;
+    final categories = await getCategoriesByFamily(familyId);
+    final category = categoryId == null
+        ? null
+        : categories
+            .where((c) =>
+                (c['server_id'] as int?) == categoryId ||
+                c['uuid'] == 'offline-category-$categoryId')
+            .firstOrNull;
+
+    await upsertTransaction({
+      'uuid': 'offline-tx-$localId',
+      'id': localId,
+      'server_id': localId,
+      'family_id': familyId,
+      'wallet_id': walletId,
+      'wallet_name': wallet?['name'],
+      'category_id': categoryId,
+      'category_name': category?['name'],
+      'type': type,
+      'visibility': 'private',
+      'amount': amount,
+      'transaction_date': today,
+      'description': (rec['description'] ?? 'Transaksi Rutin').toString(),
+      'sync_status': 'local',
+    });
+
+    await applyLocalWalletBalanceDelta(
+      familyId: familyId,
+      walletId: walletId,
+      type: type,
+      amountDecimal: amount,
+    );
+
+    final currentNext =
+        DateTime.tryParse((rec['next_run_date'] ?? today).toString()) ??
+            DateTime.now();
+    final freq = (rec['frequency'] ?? 'monthly').toString();
+    final nextRun = switch (freq) {
+      'daily' => currentNext.add(const Duration(days: 1)),
+      'weekly' => currentNext.add(const Duration(days: 7)),
+      'yearly' =>
+        DateTime(currentNext.year + 1, currentNext.month, currentNext.day),
+      _ => DateTime(currentNext.year, currentNext.month + 1, currentNext.day),
+    };
+
+    await customUpdate(
+      'UPDATE local_recurring_transactions SET next_run_date = ?, updated_at = ? WHERE uuid = ?',
+      variables: [
+        Variable.withString(nextRun.toIso8601String().substring(0, 10)),
+        Variable.withString(DateTime.now().toIso8601String()),
+        Variable.withString(rec['uuid'].toString()),
+      ],
+    );
+  }
+
   Future<void> enqueueSyncOperation({
     required String operationUuid,
     required int familyId,
@@ -817,6 +1317,10 @@ class AppDatabase extends GeneratedDatabase {
       'local_wallets',
       'local_categories',
       'local_budgets',
+      'local_savings_goals',
+      'local_debts',
+      'local_bills',
+      'local_recurring_transactions',
       'sync_outbox',
       'sync_conflicts',
       'sync_metadata',
