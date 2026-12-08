@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Api\V1;
 
 use App\Enums\FamilyRoleSlug;
+use App\Mail\PasswordResetTokenMail;
 use App\Models\Category;
 use App\Models\Family;
 use App\Models\FamilyInvitation;
@@ -16,6 +17,7 @@ use App\Models\WalletEntry;
 use App\Services\AuthService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class AuthAndFamilyManagementTest extends TestCase
@@ -109,6 +111,8 @@ class AuthAndFamilyManagementTest extends TestCase
 
     public function test_password_reset_flow_verifies_token_updates_password_and_revokes_tokens(): void
     {
+        Mail::fake();
+
         $user = User::factory()->create([
             'email' => 'resetme@example.com',
             'password' => 'OldPassword123!',
@@ -121,13 +125,18 @@ class AuthAndFamilyManagementTest extends TestCase
         ]);
         $forgotResponse->assertOk();
 
-        // Issue a known token via AuthService to test the reset endpoint contract
-        $plainToken = app(AuthService::class)->requestPasswordResetToken('resetme@example.com');
-        $this->assertNotNull($plainToken);
+        $capturedToken = null;
+        Mail::assertSent(PasswordResetTokenMail::class, function (PasswordResetTokenMail $mail) use (&$capturedToken): bool {
+            $capturedToken = $mail->token;
+
+            return $mail->hasTo('resetme@example.com') && strlen($mail->token) === 8;
+        });
+
+        $this->assertNotNull($capturedToken);
 
         $resetResponse = $this->postJson('/api/v1/auth/reset-password', [
             'email' => 'resetme@example.com',
-            'token' => $plainToken,
+            'token' => $capturedToken,
             'password' => 'NewPassword456!',
             'password_confirmation' => 'NewPassword456!',
         ]);

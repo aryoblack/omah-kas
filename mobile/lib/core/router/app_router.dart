@@ -153,8 +153,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          if (!ref.read(isOfflineBuildProvider))
-            StatefulShellBranch(
+          StatefulShellBranch(
             routes: [
               GoRoute(
                 path: '/reports',

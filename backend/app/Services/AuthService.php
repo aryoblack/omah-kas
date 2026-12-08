@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\BusinessRuleException;
+use App\Mail\PasswordResetTokenMail;
 use App\Models\Device;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
+use Throwable;
 
 class AuthService
 {
@@ -216,6 +220,21 @@ class AuthService
                 'created_at' => now(),
             ]
         );
+
+        try {
+            Mail::to($user->email)->send(new PasswordResetTokenMail($user, $plainToken));
+        } catch (Throwable $exception) {
+            Log::error('Failed to send password reset email.', [
+                'email' => $normalizedEmail,
+                'error' => $exception->getMessage(),
+            ]);
+
+            throw new BusinessRuleException(
+                message: 'Gagal mengirim email reset kata sandi. Periksa konfigurasi email server.',
+                errorCode: 'MAIL_DELIVERY_FAILED',
+                statusCode: 503
+            );
+        }
 
         $this->auditLog->record(
             action: 'auth.password_reset_requested',

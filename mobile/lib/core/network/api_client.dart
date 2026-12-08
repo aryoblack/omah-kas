@@ -71,7 +71,7 @@ class ApiClient {
     Map<String, dynamic>? headers,
   }) async {
     try {
-      final response = await dio.get<Map<String, dynamic>>(
+      final response = await dio.get<dynamic>(
         _normalizePath(path),
         queryParameters: queryParameters,
         options: Options(headers: headers),
@@ -88,7 +88,7 @@ class ApiClient {
     Map<String, dynamic>? headers,
   }) async {
     try {
-      final response = await dio.post<Map<String, dynamic>>(
+      final response = await dio.post<dynamic>(
         _normalizePath(path),
         data: data,
         options: Options(headers: headers),
@@ -105,7 +105,7 @@ class ApiClient {
     Map<String, dynamic>? headers,
   }) async {
     try {
-      final response = await dio.put<Map<String, dynamic>>(
+      final response = await dio.put<dynamic>(
         _normalizePath(path),
         data: data,
         options: Options(headers: headers),
@@ -121,7 +121,7 @@ class ApiClient {
     Map<String, dynamic>? headers,
   }) async {
     try {
-      final response = await dio.delete<Map<String, dynamic>>(
+      final response = await dio.delete<dynamic>(
         _normalizePath(path),
         options: Options(headers: headers),
       );
@@ -144,7 +144,7 @@ class ApiClient {
           filename: fileName,
         ),
       });
-      final response = await dio.post<Map<String, dynamic>>(
+      final response = await dio.post<dynamic>(
         _normalizePath(path),
         data: formData,
       );
@@ -178,8 +178,20 @@ class ApiClient {
     return trimmed;
   }
 
-  Map<String, dynamic> _unwrapResponse(Response<Map<String, dynamic>> response) {
-    final body = response.data ?? <String, dynamic>{};
+  Map<String, dynamic> _unwrapResponse(Response<dynamic> response) {
+    final raw = response.data;
+    if (raw is! Map) {
+      final isHtml = raw is String &&
+          (raw.contains('<html') || raw.contains('<!DOCTYPE'));
+      throw AppException(
+        message: isHtml
+            ? 'Server mengembalikan halaman keamanan/HTML, bukan respons API JSON. Pastikan proteksi bot/firewall hosting tidak memblokir endpoint /api.'
+            : 'Format respons server tidak valid.',
+        errorCode: isHtml ? 'NON_JSON_SERVER_RESPONSE' : 'INVALID_RESPONSE',
+        statusCode: response.statusCode,
+      );
+    }
+    final body = Map<String, dynamic>.from(raw);
     if (body['success'] == false) {
       throw AppException(
         message: (body['message'] as String?) ?? 'Permintaan gagal diproses.',

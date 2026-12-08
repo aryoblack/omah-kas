@@ -18,7 +18,7 @@ class CustomBottomNavigation extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(offlineBuildProvider);
     final offline = ref.watch(isOfflineBuildProvider);
-    final appsTabIndex = offline ? 3 : 4;
+    const appsTabIndex = 4;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = AppColors.surfaceOf(context);
     final border = AppColors.borderOf(context);
@@ -124,7 +124,7 @@ class CustomBottomNavigation extends ConsumerWidget {
                   ),
                 ),
               ),
-              if (!offline) _NavItem(
+              _NavItem(
                 label: 'Laporan',
                 icon: Icons.bar_chart_outlined,
                 activeIcon: Icons.bar_chart_rounded,

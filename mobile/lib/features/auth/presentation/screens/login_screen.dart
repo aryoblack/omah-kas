@@ -5,7 +5,6 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/security/biometric_lock_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/network/api_client.dart';
 import '../../../../shared/widgets/fintech_buttons.dart';
 import '../providers/auth_provider.dart';
 
@@ -129,70 +128,262 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _showForgotPasswordDialog(BuildContext context) async {
     final emailCtrl = TextEditingController(text: _emailController.text.trim());
+    final tokenCtrl = TextEditingController();
+    final newPasswordCtrl = TextEditingController();
+    final confirmPasswordCtrl = TextEditingController();
+
+    bool showResetStep = false;
+    bool isSubmitting = false;
+    bool obscureNew = true;
+    String? inlineError;
+    String? inlineInfo;
+
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reset Kata Sandi'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Masukkan email akun Anda untuk menerima token/tautan reset kata sandi.',
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            showResetStep ? 'Masukkan Kode Reset' : 'Reset Kata Sandi',
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  showResetStep
+                      ? 'Masukkan kode 8 karakter yang dikirim ke email Anda beserta kata sandi baru.'
+                      : 'Masukkan email akun Anda untuk menerima kode reset kata sandi secara otomatis.',
+                ),
+                const SizedBox(height: AppSpacing.md),
+                if (inlineInfo != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    ),
+                    child: Text(
+                      inlineInfo!,
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                if (inlineError != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: AppColors.expense.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    ),
+                    child: Text(
+                      inlineError!,
+                      style: const TextStyle(
+                        color: AppColors.expense,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  enabled: !isSubmitting,
+                  decoration: const InputDecoration(
+                    labelText: 'Alamat Email',
+                    prefixIcon: Icon(Icons.email_outlined),
+                  ),
+                ),
+                if (showResetStep) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: tokenCtrl,
+                    textCapitalization: TextCapitalization.characters,
+                    enabled: !isSubmitting,
+                    decoration: const InputDecoration(
+                      labelText: 'Kode Reset (dari Email)',
+                      prefixIcon: Icon(Icons.vpn_key_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: newPasswordCtrl,
+                    obscureText: obscureNew,
+                    enabled: !isSubmitting,
+                    decoration: InputDecoration(
+                      labelText: 'Kata Sandi Baru (min. 8 karakter)',
+                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          obscureNew
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                        ),
+                        onPressed: () => setDialogState(
+                          () => obscureNew = !obscureNew,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: confirmPasswordCtrl,
+                    obscureText: obscureNew,
+                    enabled: !isSubmitting,
+                    decoration: const InputDecoration(
+                      labelText: 'Konfirmasi Kata Sandi Baru',
+                      prefixIcon: Icon(Icons.lock_reset_rounded),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.sm),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: isSubmitting
+                        ? null
+                        : () => setDialogState(() {
+                              showResetStep = !showResetStep;
+                              inlineError = null;
+                            }),
+                    child: Text(
+                      showResetStep
+                          ? 'Kirim ulang kode ke email'
+                          : 'Sudah punya kode reset?',
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: emailCtrl,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                labelText: 'Alamat Email',
-                prefixIcon: Icon(Icons.email_outlined),
-              ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      final email = emailCtrl.text.trim();
+                      if (email.isEmpty || !email.contains('@')) {
+                        setDialogState(
+                          () => inlineError = 'Masukkan alamat email yang valid.',
+                        );
+                        return;
+                      }
+
+                      if (!showResetStep) {
+                        setDialogState(() {
+                          isSubmitting = true;
+                          inlineError = null;
+                          inlineInfo = null;
+                        });
+                        try {
+                          await ref.read(apiClientProvider).post(
+                            '/auth/forgot-password',
+                            data: {'email': email},
+                          );
+                          setDialogState(() {
+                            isSubmitting = false;
+                            showResetStep = true;
+                            inlineInfo =
+                                'Kode reset telah dikirim ke $email. Cek kotak masuk atau folder spam Anda.';
+                          });
+                        } catch (e) {
+                          setDialogState(() {
+                            isSubmitting = false;
+                            inlineError = e.toString();
+                          });
+                        }
+                        return;
+                      }
+
+                      final token = tokenCtrl.text.trim().toUpperCase();
+                      final newPassword = newPasswordCtrl.text;
+                      final confirmPassword = confirmPasswordCtrl.text;
+                      if (token.isEmpty) {
+                        setDialogState(
+                          () => inlineError = 'Masukkan kode reset dari email Anda.',
+                        );
+                        return;
+                      }
+                      if (newPassword.length < 8) {
+                        setDialogState(
+                          () => inlineError =
+                              'Kata sandi baru minimal 8 karakter.',
+                        );
+                        return;
+                      }
+                      if (newPassword != confirmPassword) {
+                        setDialogState(
+                          () => inlineError =
+                              'Konfirmasi kata sandi tidak sesuai.',
+                        );
+                        return;
+                      }
+
+                      setDialogState(() {
+                        isSubmitting = true;
+                        inlineError = null;
+                      });
+                      try {
+                        await ref.read(apiClientProvider).post(
+                          '/auth/reset-password',
+                          data: {
+                            'email': email,
+                            'token': token,
+                            'password': newPassword,
+                            'password_confirmation': confirmPassword,
+                          },
+                        );
+                        if (ctx.mounted) {
+                          Navigator.of(ctx).pop();
+                        }
+                        if (context.mounted) {
+                          _emailController.text = email;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Kata sandi berhasil diatur ulang. Silakan login kembali.',
+                              ),
+                              backgroundColor: AppColors.primary,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() {
+                          isSubmitting = false;
+                          inlineError = e.toString();
+                        });
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(showResetStep ? 'Simpan Sandi' : 'Kirim Kode'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final email = emailCtrl.text.trim();
-              if (email.isEmpty || !email.contains('@')) {
-                return;
-              }
-              try {
-                await ref.read(apiClientProvider).post(
-                  '/auth/forgot-password',
-                  data: {'email': email},
-                );
-                if (ctx.mounted) {
-                  Navigator.of(ctx).pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Permintaan reset kata sandi telah dikirim ke email Anda.',
-                      ),
-                      backgroundColor: AppColors.primary,
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (ctx.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(e.toString()),
-                      backgroundColor: AppColors.expense,
-                    ),
-                  );
-                }
-              }
-            },
-            child: const Text('Kirim'),
-          ),
-        ],
       ),
     );
+
+    emailCtrl.dispose();
+    tokenCtrl.dispose();
+    newPasswordCtrl.dispose();
+    confirmPasswordCtrl.dispose();
   }
 
   @override

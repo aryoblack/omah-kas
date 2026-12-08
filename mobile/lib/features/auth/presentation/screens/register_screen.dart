@@ -61,6 +61,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       } else {
         context.go('/home');
       }
+    } else {
+      final err = ref.read(authNotifierProvider).errorMessage;
+      if (err != null && err.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(err),
+            backgroundColor: AppColors.expense,
+            duration: const Duration(seconds: 6),
+          ),
+        );
+      }
     }
   }
 

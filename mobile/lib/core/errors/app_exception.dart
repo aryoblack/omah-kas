@@ -12,5 +12,17 @@ class AppException implements Exception {
   });
 
   @override
-  String toString() => message;
+  String toString() {
+    if (fieldErrors != null && fieldErrors!.isNotEmpty) {
+      final details = fieldErrors!.values
+          .expand((list) => list)
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (details.isNotEmpty) {
+        return details.join('\n');
+      }
+    }
+    return message;
+  }
 }

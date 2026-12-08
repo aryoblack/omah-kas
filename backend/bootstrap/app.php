@@ -29,7 +29,6 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeadersAndSanitization::class);
-        $middleware->append(SecurityHeadersAndSanitization::class);
         $middleware->alias([
             'family.context' => ResolveFamilyContext::class,
             'idempotency' => VerifyIdempotencyKey::class,

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -25,12 +27,221 @@ final reportPeriodProvider = NotifierProvider<ReportPeriodNotifier, String>(
   ReportPeriodNotifier.new,
 );
 
+(DateTime start, DateTime end) _resolveLocalReportRange(String period) {
+  final now = DateTime.now();
+  switch (period) {
+    case 'last_month':
+      final start = DateTime(now.year, now.month - 1, 1);
+      final end = DateTime(now.year, now.month, 0, 23, 59, 59, 999);
+      return (start, end);
+    case 'this_year':
+      final start = DateTime(now.year, 1, 1);
+      final end = DateTime(now.year, 12, 31, 23, 59, 59, 999);
+      return (start, end);
+    case 'this_month':
+    default:
+      final start = DateTime(now.year, now.month, 1);
+      final end = DateTime(now.year, now.month + 1, 0, 23, 59, 59, 999);
+      return (start, end);
+  }
+}
+
+Future<Map<String, dynamic>> _buildLocalReportPayload(
+  AppDatabase localDb,
+  int familyId,
+  String period,
+) async {
+  final (start, end) = _resolveLocalReportRange(period);
+  final allTransactions = await localDb.getTransactionsByFamily(familyId);
+  final allCategories = await localDb.getCategoriesByFamily(familyId);
+
+  final categoriesByServerId = <int, Map<String, dynamic>>{};
+  for (final cat in allCategories) {
+    final serverId = cat['server_id'] as int?;
+    if (serverId != null) {
+      categoriesByServerId[serverId] = cat;
+    }
+  }
+
+  var totalIncomeMinor = 0;
+  var totalExpenseMinor = 0;
+  var transferVolumeMinor = 0;
+  final filteredTxs = <Map<String, dynamic>>[];
+  final expenseByCategory = <String, Map<String, dynamic>>{};
+
+  for (final tx in allTransactions) {
+    final rawDate = tx['transaction_date']?.toString() ?? '';
+    final parsed = DateTime.tryParse(rawDate)?.toLocal();
+    if (parsed == null || parsed.isBefore(start) || parsed.isAfter(end)) {
+      continue;
+    }
+    filteredTxs.add(tx);
+
+    final type = (tx['type'] ?? '').toString();
+    final amountMinor = MoneyFormatter.parseToMinorUnits(
+      tx['amount']?.toString(),
+    );
+
+    if (type == 'income') {
+      totalIncomeMinor += amountMinor;
+    } else if (type == 'expense') {
+      totalExpenseMinor += amountMinor;
+
+      final catId = tx['category_id'] as int?;
+      final matchedCat = catId != null ? categoriesByServerId[catId] : null;
+      final catName =
+          (tx['category_name'] ?? matchedCat?['name'] ?? 'Tanpa Kategori')
+              .toString();
+      final catColor =
+          (tx['category_color'] ?? matchedCat?['color']) as String?;
+      final key = catId != null ? 'id:$catId' : 'name:$catName';
+
+      final bucket = expenseByCategory.putIfAbsent(
+        key,
+        () => <String, dynamic>{
+          'category_id': catId,
+          'name': catName,
+          'color': catColor,
+          'transactions_count': 0,
+          'total_minor': 0,
+        },
+      );
+      bucket['transactions_count'] = (bucket['transactions_count'] as int) + 1;
+      bucket['total_minor'] = (bucket['total_minor'] as int) + amountMinor;
+    } else if (type == 'transfer') {
+      transferVolumeMinor += amountMinor;
+    }
+  }
+
+  final netCashflowMinor = totalIncomeMinor - totalExpenseMinor;
+  final savingsRate = (totalIncomeMinor > 0 && netCashflowMinor > 0)
+      ? ((netCashflowMinor * 100) / totalIncomeMinor).toStringAsFixed(2)
+      : '0.00';
+
+  final sortedCategories = expenseByCategory.values.toList()
+    ..sort(
+      (a, b) => (b['total_minor'] as int).compareTo(a['total_minor'] as int),
+    );
+
+  final categoriesOutput = sortedCategories.map((item) {
+    final minor = item['total_minor'] as int;
+    final pct = totalExpenseMinor > 0
+        ? ((minor * 100) / totalExpenseMinor).toStringAsFixed(2)
+        : '0.00';
+    return <String, dynamic>{
+      'category_id': item['category_id'],
+      'name': item['name'],
+      'color': item['color'],
+      'transactions_count': item['transactions_count'],
+      'total_amount': MoneyFormatter.minorUnitsToDecimalString(minor),
+      'percentage': pct,
+    };
+  }).toList();
+
+  return <String, dynamic>{
+    'summary': <String, dynamic>{
+      'total_income': MoneyFormatter.minorUnitsToDecimalString(totalIncomeMinor),
+      'total_expense': MoneyFormatter.minorUnitsToDecimalString(
+        totalExpenseMinor,
+      ),
+      'net_cashflow': MoneyFormatter.minorUnitsToDecimalString(netCashflowMinor),
+      'transfer_volume': MoneyFormatter.minorUnitsToDecimalString(
+        transferVolumeMinor,
+      ),
+      'savings_rate_percent': savingsRate,
+    },
+    'cashflow': <String, dynamic>{},
+    'categories': <String, dynamic>{
+      'categories': categoriesOutput,
+    },
+    'members': <String, dynamic>{},
+    'transactions': filteredTxs,
+  };
+}
+
+String _escapeCsvField(Object? value) {
+  final text = (value ?? '').toString().replaceAll('"', '""');
+  if (text.contains(',') || text.contains('"') || text.contains('\n')) {
+    return '"$text"';
+  }
+  return text;
+}
+
+Uint8List _buildLocalCsvBytes(
+  Map<String, dynamic> payload,
+  String period,
+) {
+  final summary =
+      (payload['summary'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+  final categoriesData =
+      (payload['categories'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+  final categories = (categoriesData['categories'] is List)
+      ? (categoriesData['categories'] as List)
+          .whereType<Map<String, dynamic>>()
+          .toList()
+      : const <Map<String, dynamic>>[];
+  final transactions = (payload['transactions'] is List)
+      ? (payload['transactions'] as List)
+          .whereType<Map<String, dynamic>>()
+          .toList()
+      : const <Map<String, dynamic>>[];
+
+  final periodLabel = switch (period) {
+    'last_month' => 'Bulan Lalu',
+    'this_year' => 'Tahun Ini',
+    _ => 'Bulan Ini',
+  };
+
+  final lines = <String>[
+    'Laporan Keuangan OmahKas (Offline)',
+    'Periode,${_escapeCsvField(periodLabel)}',
+    'Total Pemasukan,${_escapeCsvField(summary['total_income'] ?? '0.00')}',
+    'Total Pengeluaran,${_escapeCsvField(summary['total_expense'] ?? '0.00')}',
+    'Arus Kas Bersih,${_escapeCsvField(summary['net_cashflow'] ?? '0.00')}',
+    'Rasio Tabungan (%),${_escapeCsvField(summary['savings_rate_percent'] ?? '0.00')}',
+    '',
+    'Komposisi Pengeluaran per Kategori',
+    'Kategori,Jumlah Transaksi,Total,Persentase (%)',
+    ...categories.map(
+      (cat) => [
+        _escapeCsvField(cat['name']),
+        _escapeCsvField(cat['transactions_count']),
+        _escapeCsvField(cat['total_amount']),
+        _escapeCsvField(cat['percentage']),
+      ].join(','),
+    ),
+    '',
+    'Daftar Transaksi',
+    'Tanggal,Tipe,Kategori,Dompet,Keterangan,Nominal',
+    ...transactions.map(
+      (tx) => [
+        _escapeCsvField(tx['transaction_date']),
+        _escapeCsvField(tx['type']),
+        _escapeCsvField(tx['category_name'] ?? '-'),
+        _escapeCsvField(tx['wallet_name'] ?? '-'),
+        _escapeCsvField(tx['description'] ?? ''),
+        _escapeCsvField(tx['amount']),
+      ].join(','),
+    ),
+  ];
+
+  // UTF-8 BOM so Excel displays Indonesian characters cleanly.
+  final csvContent = '\uFEFF${lines.join('\r\n')}';
+  return Uint8List.fromList(utf8.encode(csvContent));
+}
+
 final reportsPayloadProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+  ref.watch(offlineBuildProvider);
+  final offline = ref.watch(isOfflineBuildProvider);
   final family = ref.watch(authNotifierProvider).activeFamily;
   final period = ref.watch(reportPeriodProvider);
   if (family == null) {
     return <String, dynamic>{};
+  }
+  if (offline) {
+    final localDb = ref.watch(appDatabaseProvider);
+    return _buildLocalReportPayload(localDb, family.id, period);
   }
   final api = ref.watch(apiClientProvider);
   final query = {'period': period};
@@ -71,18 +282,36 @@ class ReportsScreen extends ConsumerWidget {
   }) async {
     try {
       final isPdf = format == 'pdf';
-      final path = isPdf ? '/reports/export/pdf' : '/reports/export/excel';
-      final bytes = await ref
-          .read(apiClientProvider)
-          .downloadBytes(path, queryParameters: {'period': period});
+      final isCsv = format == 'csv';
+      late final List<int> bytes;
+      if (isCsv) {
+        final family = ref.read(authNotifierProvider).activeFamily;
+        if (family == null) {
+          throw Exception('Ruang keuangan tidak ditemukan.');
+        }
+        final localDb = ref.read(appDatabaseProvider);
+        final payload = await _buildLocalReportPayload(
+          localDb,
+          family.id,
+          period,
+        );
+        bytes = _buildLocalCsvBytes(payload, period);
+      } else {
+        final path = isPdf ? '/reports/export/pdf' : '/reports/export/excel';
+        bytes = await ref
+            .read(apiClientProvider)
+            .downloadBytes(path, queryParameters: {'period': period});
+      }
       if (bytes.isEmpty) {
         throw Exception('File laporan kosong.');
       }
 
-      final ext = isPdf ? 'pdf' : 'xlsx';
-      final mimeType = isPdf
-          ? 'application/pdf'
-          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      final ext = isCsv ? 'csv' : (isPdf ? 'pdf' : 'xlsx');
+      final mimeType = isCsv
+          ? 'text/csv'
+          : (isPdf
+              ? 'application/pdf'
+              : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       final fileName =
           'omahkas-laporan-$period-${DateTime.now().millisecondsSinceEpoch}.$ext';
 
@@ -108,7 +337,9 @@ class ReportsScreen extends ConsumerWidget {
         savedLocation = file.path;
       }
 
-      final formatLabel = isPdf ? 'PDF' : 'Excel (.xlsx)';
+      final formatLabel = isCsv
+          ? 'CSV (Excel)'
+          : (isPdf ? 'PDF' : 'Excel (.xlsx)');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -146,6 +377,8 @@ class ReportsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(offlineBuildProvider);
+    final offline = ref.watch(isOfflineBuildProvider);
     final reportsAsync = ref.watch(reportsPayloadProvider);
     final activePeriod = ref.watch(reportPeriodProvider);
     final theme = Theme.of(context);
@@ -163,10 +396,20 @@ class ReportsScreen extends ConsumerWidget {
               format: format,
               period: activePeriod,
             ),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'pdf', child: Text('Export PDF')),
-              PopupMenuItem(value: 'excel', child: Text('Export Excel (.xlsx)')),
-            ],
+            itemBuilder: (_) => offline
+                ? const [
+                    PopupMenuItem(
+                      value: 'csv',
+                      child: Text('Export CSV (Excel)'),
+                    ),
+                  ]
+                : const [
+                    PopupMenuItem(value: 'pdf', child: Text('Export PDF')),
+                    PopupMenuItem(
+                      value: 'excel',
+                      child: Text('Export Excel (.xlsx)'),
+                    ),
+                  ],
           ),
           IconButton(
             tooltip: 'Muat Ulang',

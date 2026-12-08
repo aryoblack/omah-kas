@@ -14,6 +14,15 @@ class RegisterRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('email') && is_string($this->input('email'))) {
+            $this->merge([
+                'email' => strtolower(trim($this->input('email'))),
+            ]);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -34,6 +43,24 @@ class RegisterRequest extends FormRequest
             'os_version' => ['nullable', 'string', 'max:64'],
             'app_version' => ['nullable', 'string', 'max:32'],
             'fcm_token' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'name.required' => 'Nama lengkap wajib diisi.',
+            'email.required' => 'Alamat email wajib diisi.',
+            'email.email' => 'Format alamat email tidak valid.',
+            'email.unique' => 'Email sudah terdaftar. Silakan masuk atau gunakan email lain.',
+            'phone.max' => 'Nomor telepon maksimal 32 karakter.',
+            'password.required' => 'Kata sandi wajib diisi.',
+            'password.min' => 'Kata sandi minimal 8 karakter.',
+            'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
+            'family_name.max' => 'Nama keluarga maksimal 150 karakter.',
         ];
     }
 }
