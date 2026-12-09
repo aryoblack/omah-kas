@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
@@ -15,6 +14,7 @@ import '../../../../shared/widgets/fintech_buttons.dart';
 import '../../../../shared/widgets/income_expense_card.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../data/local_report_exporter.dart';
 
 class ReportPeriodNotifier extends Notifier<String> {
   @override
@@ -159,77 +159,6 @@ Future<Map<String, dynamic>> _buildLocalReportPayload(
   };
 }
 
-String _escapeCsvField(Object? value) {
-  final text = (value ?? '').toString().replaceAll('"', '""');
-  if (text.contains(',') || text.contains('"') || text.contains('\n')) {
-    return '"$text"';
-  }
-  return text;
-}
-
-Uint8List _buildLocalCsvBytes(
-  Map<String, dynamic> payload,
-  String period,
-) {
-  final summary =
-      (payload['summary'] as Map<String, dynamic>?) ?? <String, dynamic>{};
-  final categoriesData =
-      (payload['categories'] as Map<String, dynamic>?) ?? <String, dynamic>{};
-  final categories = (categoriesData['categories'] is List)
-      ? (categoriesData['categories'] as List)
-          .whereType<Map<String, dynamic>>()
-          .toList()
-      : const <Map<String, dynamic>>[];
-  final transactions = (payload['transactions'] is List)
-      ? (payload['transactions'] as List)
-          .whereType<Map<String, dynamic>>()
-          .toList()
-      : const <Map<String, dynamic>>[];
-
-  final periodLabel = switch (period) {
-    'last_month' => 'Bulan Lalu',
-    'this_year' => 'Tahun Ini',
-    _ => 'Bulan Ini',
-  };
-
-  final lines = <String>[
-    'Laporan Keuangan OmahKas (Offline)',
-    'Periode,${_escapeCsvField(periodLabel)}',
-    'Total Pemasukan,${_escapeCsvField(summary['total_income'] ?? '0.00')}',
-    'Total Pengeluaran,${_escapeCsvField(summary['total_expense'] ?? '0.00')}',
-    'Arus Kas Bersih,${_escapeCsvField(summary['net_cashflow'] ?? '0.00')}',
-    'Rasio Tabungan (%),${_escapeCsvField(summary['savings_rate_percent'] ?? '0.00')}',
-    '',
-    'Komposisi Pengeluaran per Kategori',
-    'Kategori,Jumlah Transaksi,Total,Persentase (%)',
-    ...categories.map(
-      (cat) => [
-        _escapeCsvField(cat['name']),
-        _escapeCsvField(cat['transactions_count']),
-        _escapeCsvField(cat['total_amount']),
-        _escapeCsvField(cat['percentage']),
-      ].join(','),
-    ),
-    '',
-    'Daftar Transaksi',
-    'Tanggal,Tipe,Kategori,Dompet,Keterangan,Nominal',
-    ...transactions.map(
-      (tx) => [
-        _escapeCsvField(tx['transaction_date']),
-        _escapeCsvField(tx['type']),
-        _escapeCsvField(tx['category_name'] ?? '-'),
-        _escapeCsvField(tx['wallet_name'] ?? '-'),
-        _escapeCsvField(tx['description'] ?? ''),
-        _escapeCsvField(tx['amount']),
-      ].join(','),
-    ),
-  ];
-
-  // UTF-8 BOM so Excel displays Indonesian characters cleanly.
-  final csvContent = '\uFEFF${lines.join('\r\n')}';
-  return Uint8List.fromList(utf8.encode(csvContent));
-}
-
 final reportsPayloadProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
   ref.watch(offlineBuildProvider);
@@ -282,9 +211,9 @@ class ReportsScreen extends ConsumerWidget {
   }) async {
     try {
       final isPdf = format == 'pdf';
-      final isCsv = format == 'csv';
+      final isOffline = ref.read(isOfflineBuildProvider);
       late final List<int> bytes;
-      if (isCsv) {
+      if (isOffline) {
         final family = ref.read(authNotifierProvider).activeFamily;
         if (family == null) {
           throw Exception('Ruang keuangan tidak ditemukan.');
@@ -295,7 +224,17 @@ class ReportsScreen extends ConsumerWidget {
           family.id,
           period,
         );
-        bytes = _buildLocalCsvBytes(payload, period);
+        bytes = isPdf
+            ? await LocalReportExporter.buildPdfBytes(
+                payload,
+                period: period,
+                familyName: family.name,
+              )
+            : LocalReportExporter.buildExcelBytes(
+                payload,
+                period: period,
+                familyName: family.name,
+              );
       } else {
         final path = isPdf ? '/reports/export/pdf' : '/reports/export/excel';
         bytes = await ref
@@ -306,12 +245,10 @@ class ReportsScreen extends ConsumerWidget {
         throw Exception('File laporan kosong.');
       }
 
-      final ext = isCsv ? 'csv' : (isPdf ? 'pdf' : 'xlsx');
-      final mimeType = isCsv
-          ? 'text/csv'
-          : (isPdf
-              ? 'application/pdf'
-              : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      final ext = isPdf ? 'pdf' : 'xlsx';
+      final mimeType = isPdf
+          ? 'application/pdf'
+          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
       final fileName =
           'omahkas-laporan-$period-${DateTime.now().millisecondsSinceEpoch}.$ext';
 
@@ -337,9 +274,7 @@ class ReportsScreen extends ConsumerWidget {
         savedLocation = file.path;
       }
 
-      final formatLabel = isCsv
-          ? 'CSV (Excel)'
-          : (isPdf ? 'PDF' : 'Excel (.xlsx)');
+      final formatLabel = isPdf ? 'PDF' : 'Excel (.xlsx)';
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -378,7 +313,6 @@ class ReportsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(offlineBuildProvider);
-    final offline = ref.watch(isOfflineBuildProvider);
     final reportsAsync = ref.watch(reportsPayloadProvider);
     final activePeriod = ref.watch(reportPeriodProvider);
     final theme = Theme.of(context);
@@ -396,20 +330,13 @@ class ReportsScreen extends ConsumerWidget {
               format: format,
               period: activePeriod,
             ),
-            itemBuilder: (_) => offline
-                ? const [
-                    PopupMenuItem(
-                      value: 'csv',
-                      child: Text('Export CSV (Excel)'),
-                    ),
-                  ]
-                : const [
-                    PopupMenuItem(value: 'pdf', child: Text('Export PDF')),
-                    PopupMenuItem(
-                      value: 'excel',
-                      child: Text('Export Excel (.xlsx)'),
-                    ),
-                  ],
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'pdf', child: Text('Export PDF')),
+              PopupMenuItem(
+                value: 'excel',
+                child: Text('Export Excel (.xlsx)'),
+              ),
+            ],
           ),
           IconButton(
             tooltip: 'Muat Ulang',

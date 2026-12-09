@@ -16,12 +16,12 @@
       "release_notes": "OmahKas Online v1.2.10: Email otomatis & alur lengkap reset kata sandi, serta perbaikan pesan error pendaftaran online."
     },
     "offline": {
-      "latest_version": "1.2.10",
-      "latest_build_number": 26,
+      "latest_version": "1.2.11",
+      "latest_build_number": 27,
       "min_supported_build_number": 1,
       "apk_url": "https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-offline-latest.apk",
       "fallback_apk_url": "https://github.com/aryoblack/omah-kas/raw/main/deploy/downloads/family-finance-offline-latest.apk",
-      "release_notes": "OmahKas Offline v1.2.10: Penambahan menu Laporan & Analitik lokal beserta fitur Export CSV (Excel)."
+      "release_notes": "OmahKas Offline v1.2.11: Export laporan offline kini mendukung format PDF dan Excel (.xlsx)."
     }
   }
 }
