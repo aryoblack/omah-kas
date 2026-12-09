@@ -39,13 +39,23 @@ return [
 
         'smtp' => [
             'transport' => 'smtp',
-            'scheme' => env('MAIL_SCHEME'),
+            'scheme' => (static function (): ?string {
+                $raw = strtolower(trim((string) (env('MAIL_SCHEME') ?? env('MAIL_ENCRYPTION') ?? '')));
+
+                return match ($raw) {
+                    'ssl', 'smtps' => 'smtps',
+                    'tls', 'starttls', 'smtp' => 'smtp',
+                    '', 'null' => (int) env('MAIL_PORT', 2525) === 465 ? 'smtps' : null,
+                    default => $raw,
+                };
+            })(),
             'url' => env('MAIL_URL'),
             'host' => env('MAIL_HOST', '127.0.0.1'),
             'port' => env('MAIL_PORT', 2525),
             'username' => env('MAIL_USERNAME'),
             'password' => env('MAIL_PASSWORD'),
-            'timeout' => null,
+            'timeout' => 15,
+            'verify_peer' => env('MAIL_VERIFY_PEER', true),
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
 
