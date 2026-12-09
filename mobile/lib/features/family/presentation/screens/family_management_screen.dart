@@ -54,43 +54,59 @@ class FamilyManagementScreen extends ConsumerWidget {
           builder: (ctx, setDialogState) {
             return AlertDialog(
               title: const Text('Undang Anggota Keluarga'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: emailCtrl,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email Anggota (Opsional)',
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedRole,
-                    decoration: const InputDecoration(
-                      labelText: 'Peran Anggota',
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'admin',
-                        child: Text('Admin (Pengelola Keuangan)'),
+              content: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(
+                          labelText: 'Email Anggota (Opsional)',
+                          prefixIcon: Icon(Icons.email_outlined),
+                        ),
                       ),
-                      DropdownMenuItem(
-                        value: 'member',
-                        child: Text('Member (Anggota Aktif)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'viewer',
-                        child: Text('Viewer (Hanya Lihat)'),
+                      const SizedBox(height: AppSpacing.md),
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedRole,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Peran Anggota',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'admin',
+                            child: Text(
+                              'Admin (Pengelola Keuangan)',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          DropdownMenuItem(
+                            value: 'member',
+                            child: Text(
+                              'Member (Anggota Aktif)',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          DropdownMenuItem(
+                            value: 'viewer',
+                            child: Text(
+                              'Viewer (Hanya Lihat)',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setDialogState(() => selectedRole = val);
+                          }
+                        },
                       ),
                     ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        setDialogState(() => selectedRole = val);
-                      }
-                    },
                   ),
-                ],
+                ),
               ),
               actions: [
                 TextButton(
@@ -165,9 +181,15 @@ class FamilyManagementScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Edit Nama Keluarga'),
-        content: TextField(
-          controller: ctrl,
-          decoration: const InputDecoration(labelText: 'Nama Keluarga'),
+        content: Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.xs),
+          child: TextField(
+            controller: ctrl,
+            decoration: const InputDecoration(
+              labelText: 'Nama Keluarga',
+              prefixIcon: Icon(Icons.family_restroom_outlined),
+            ),
+          ),
         ),
         actions: [
           TextButton(
@@ -229,19 +251,23 @@ class FamilyManagementScreen extends ConsumerWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: Text('Kelola $memberName'),
-          content: DropdownButtonFormField<String>(
-            initialValue: selectedRole,
-            decoration: const InputDecoration(labelText: 'Peran Anggota'),
-            items: const [
-              DropdownMenuItem(value: 'admin', child: Text('Admin')),
-              DropdownMenuItem(value: 'member', child: Text('Member')),
-              DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
-            ],
-            onChanged: (v) {
-              if (v != null) {
-                setDialogState(() => selectedRole = v);
-              }
-            },
+          content: Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: DropdownButtonFormField<String>(
+              initialValue: selectedRole,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Peran Anggota'),
+              items: const [
+                DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                DropdownMenuItem(value: 'member', child: Text('Member')),
+                DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
+              ],
+              onChanged: (v) {
+                if (v != null) {
+                  setDialogState(() => selectedRole = v);
+                }
+              },
+            ),
           ),
           actions: [
             TextButton(
@@ -334,11 +360,14 @@ class FamilyManagementScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Edit Profil'),
-        content: TextField(
-          controller: nameCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Nama Lengkap',
-            prefixIcon: Icon(Icons.person_outline_rounded),
+        content: Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.xs),
+          child: TextField(
+            controller: nameCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Nama Lengkap',
+              prefixIcon: Icon(Icons.person_outline_rounded),
+            ),
           ),
         ),
         actions: [
@@ -393,18 +422,53 @@ class FamilyManagementScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Profil & ruang keuangan'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, decoration: const InputDecoration(labelText: 'Nama Anda')),
-          TextField(controller: family, decoration: const InputDecoration(labelText: 'Nama ruang keuangan')),
-        ]),
+        content: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Anda',
+                    prefixIcon: Icon(Icons.person_outline_rounded),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: family,
+                  textInputAction: TextInputAction.done,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama ruang keuangan',
+                    prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Simpan')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Simpan'),
+          ),
         ],
       ),
     );
-    if (saved == true && name.text.trim().isNotEmpty && family.text.trim().isNotEmpty) {
-      await ref.read(secureStorageProvider).saveOfflineProfile(name.text.trim(), family.text.trim());
+    final cleanName = name.text.trim();
+    final cleanFamily = family.text.trim();
+    name.dispose();
+    family.dispose();
+    if (saved == true && cleanName.isNotEmpty && cleanFamily.isNotEmpty) {
+      await ref
+          .read(secureStorageProvider)
+          .saveOfflineProfile(cleanName, cleanFamily);
       await ref.read(authNotifierProvider.notifier).checkSession();
     }
   }
@@ -792,47 +856,67 @@ class _AppInfoCard extends ConsumerWidget {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
           title: const Text('Masukan untuk pengembang'),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  value: category,
-                  decoration: const InputDecoration(labelText: 'Jenis masukan'),
-                  items: const [
-                    DropdownMenuItem(value: 'suggestion', child: Text('Saran')),
-                    DropdownMenuItem(value: 'bug', child: Text('Laporkan kendala')),
-                    DropdownMenuItem(value: 'other', child: Text('Lainnya')),
+          content: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      initialValue: category,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Jenis masukan',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'suggestion',
+                          child: Text('Saran'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'bug',
+                          child: Text('Laporkan kendala'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'other',
+                          child: Text('Lainnya'),
+                        ),
+                      ],
+                      onChanged: (value) =>
+                          setState(() => category = value ?? 'other'),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextFormField(
+                      controller: messageController,
+                      minLines: 3,
+                      maxLines: 5,
+                      maxLength: 5000,
+                      decoration: const InputDecoration(
+                        labelText: 'Masukan',
+                        hintText: 'Tuliskan saran atau kendala yang Anda temui',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        final trimmed = value?.trim() ?? '';
+                        if (trimmed.isEmpty) return 'Masukan tidak boleh kosong';
+                        if (trimmed.length < 3) {
+                          return 'Masukan minimal 3 karakter';
+                        }
+                        return null;
+                      },
+                    ),
+                    if (offline) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      const Text(
+                        'Masukan akan dikirim ke server pengembang (perlu koneksi internet).',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ],
                   ],
-                  onChanged: (value) => setState(() => category = value ?? 'other'),
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: messageController,
-                  minLines: 3,
-                  maxLines: 5,
-                  maxLength: 5000,
-                  decoration: const InputDecoration(
-                    labelText: 'Masukan',
-                    hintText: 'Tuliskan saran atau kendala yang Anda temui',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) {
-                    final trimmed = value?.trim() ?? '';
-                    if (trimmed.isEmpty) return 'Masukan tidak boleh kosong';
-                    if (trimmed.length < 3) return 'Masukan minimal 3 karakter';
-                    return null;
-                  },
-                ),
-                if (offline) ...[
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Masukan akan dikirim ke server pengembang (perlu koneksi internet).',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
           actions: [

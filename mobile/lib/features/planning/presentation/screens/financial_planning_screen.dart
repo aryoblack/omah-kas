@@ -77,26 +77,31 @@ class FinancialPlanningScreen extends ConsumerWidget {
         title: Text(
           isEdit ? 'Edit Target Tabungan' : 'Buat Target Tabungan Baru',
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Nama Target (Contoh: Dana Pendidikan)',
-              ),
+        content: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Target (Contoh: Dana Pendidikan)',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: targetCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: const [ThousandsSeparatorInputFormatter()],
+                  decoration: const InputDecoration(
+                    labelText: 'Target Nominal (IDR)',
+                    prefixText: 'Rp ',
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: targetCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: const [ThousandsSeparatorInputFormatter()],
-              decoration: const InputDecoration(
-                labelText: 'Target Nominal (IDR)',
-                prefixText: 'Rp ',
-              ),
-            ),
-          ],
+          ),
         ),
         actions: [
           TextButton(
@@ -195,24 +200,31 @@ class FinancialPlanningScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Setor ke ${goal['name'] ?? 'Tabungan'}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: amountCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: const [ThousandsSeparatorInputFormatter()],
-              decoration: const InputDecoration(
-                labelText: 'Nominal Setoran (IDR)',
-                prefixText: 'Rp ',
-              ),
+        content: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: const [ThousandsSeparatorInputFormatter()],
+                  decoration: const InputDecoration(
+                    labelText: 'Nominal Setoran (IDR)',
+                    prefixText: 'Rp ',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: notesCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Catatan (Opsional)',
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: notesCtrl,
-              decoration: const InputDecoration(labelText: 'Catatan (Opsional)'),
-            ),
-          ],
+          ),
         ),
         actions: [
           TextButton(
@@ -337,46 +349,58 @@ class FinancialPlanningScreen extends ConsumerWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: Text(isEdit ? 'Edit Utang / Piutang' : 'Catat Utang / Piutang'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!isEdit) ...[
-                DropdownButtonFormField<String>(
-                  initialValue: selectedType,
-                  decoration: const InputDecoration(labelText: 'Jenis'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'payable',
-                      child: Text('Utang (Kewajiban)'),
+          content: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!isEdit) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedType,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Jenis'),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'payable',
+                          child: Text(
+                            'Utang (Kewajiban)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        DropdownMenuItem(
+                          value: 'receivable',
+                          child: Text(
+                            'Piutang (Tagihan ke Orang Lain)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          setDialogState(() => selectedType = v);
+                        }
+                      },
                     ),
-                    DropdownMenuItem(
-                      value: 'receivable',
-                      child: Text('Piutang (Tagihan ke Orang Lain)'),
-                    ),
+                    const SizedBox(height: AppSpacing.md),
                   ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      setDialogState(() => selectedType = v);
-                    }
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Nama Pihak'),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: 'Nama Pihak'),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: amountCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: const [ThousandsSeparatorInputFormatter()],
+                    decoration: const InputDecoration(
+                      labelText: 'Nominal Pokok (IDR)',
+                      prefixText: 'Rp ',
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: amountCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: const [ThousandsSeparatorInputFormatter()],
-                decoration: const InputDecoration(
-                  labelText: 'Nominal Pokok (IDR)',
-                  prefixText: 'Rp ',
-                ),
-              ),
-            ],
+            ),
           ),
           actions: [
             TextButton(
@@ -478,13 +502,16 @@ class FinancialPlanningScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Catat Cicilan — ${debt['counterparty_name'] ?? ''}'),
-        content: TextField(
-          controller: amountCtrl,
-          keyboardType: TextInputType.number,
-          inputFormatters: const [ThousandsSeparatorInputFormatter()],
-          decoration: const InputDecoration(
-            labelText: 'Nominal Pembayaran (IDR)',
-            prefixText: 'Rp ',
+        content: Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.xs),
+          child: TextField(
+            controller: amountCtrl,
+            keyboardType: TextInputType.number,
+            inputFormatters: const [ThousandsSeparatorInputFormatter()],
+            decoration: const InputDecoration(
+              labelText: 'Nominal Pembayaran (IDR)',
+              prefixText: 'Rp ',
+            ),
           ),
         ),
         actions: [
@@ -617,7 +644,9 @@ class FinancialPlanningScreen extends ConsumerWidget {
         builder: (ctx, setDialogState) => AlertDialog(
           title: Text(isEdit ? 'Edit Tagihan Rutin' : 'Tambah Tagihan Rutin'),
           content: SingleChildScrollView(
-            child: Column(
+            child: Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
@@ -676,6 +705,7 @@ class FinancialPlanningScreen extends ConsumerWidget {
                   ),
                 ),
               ],
+            ),
             ),
           ),
           actions: [
@@ -880,13 +910,16 @@ class FinancialPlanningScreen extends ConsumerWidget {
               isEdit ? 'Edit Transaksi Berulang' : 'Buat Transaksi Berulang',
             ),
             content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!isEdit) ...[
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedType,
-                      decoration: const InputDecoration(labelText: 'Tipe'),
+              child: Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!isEdit) ...[
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedType,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Tipe'),
                       items: const [
                         DropdownMenuItem(
                           value: 'expense',
@@ -965,6 +998,7 @@ class FinancialPlanningScreen extends ConsumerWidget {
                   const SizedBox(height: AppSpacing.md),
                   DropdownButtonFormField<String>(
                     initialValue: selectedFreq,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Frekuensi'),
                     items: const [
                       DropdownMenuItem(value: 'daily', child: Text('Harian')),
@@ -988,6 +1022,7 @@ class FinancialPlanningScreen extends ConsumerWidget {
                     },
                   ),
                 ],
+              ),
               ),
             ),
             actions: [

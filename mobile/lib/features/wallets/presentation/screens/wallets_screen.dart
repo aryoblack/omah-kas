@@ -395,9 +395,15 @@ class WalletsScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Edit Kategori'),
-        content: TextField(
-          controller: nameCtrl,
-          decoration: const InputDecoration(labelText: 'Nama Kategori'),
+        content: Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.xs),
+          child: TextField(
+            controller: nameCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Nama Kategori',
+              prefixIcon: Icon(Icons.category_outlined),
+            ),
+          ),
         ),
         actions: [
           TextButton(

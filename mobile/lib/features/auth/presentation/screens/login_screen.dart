@@ -456,19 +456,49 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           children: [
                             Text('Mulai secara offline', style: theme.textTheme.titleMedium),
                             const SizedBox(height: AppSpacing.md),
-                            TextField(controller: _offlineNameController, decoration: const InputDecoration(labelText: 'Nama Anda')),
+                            TextField(
+                              controller: _offlineNameController,
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: 'Nama Anda',
+                                prefixIcon: Icon(Icons.person_outline_rounded),
+                              ),
+                            ),
                             const SizedBox(height: AppSpacing.md),
-                            TextField(controller: _offlineFamilyController, decoration: const InputDecoration(labelText: 'Nama ruang keuangan')),
+                            TextField(
+                              controller: _offlineFamilyController,
+                              textInputAction: TextInputAction.done,
+                              decoration: const InputDecoration(
+                                labelText: 'Nama ruang keuangan',
+                                prefixIcon: Icon(
+                                  Icons.account_balance_wallet_outlined,
+                                ),
+                              ),
+                            ),
                             const SizedBox(height: AppSpacing.lg),
                             PrimaryButton(
                               label: 'Mulai menggunakan OmahKas',
                               icon: Icons.lock_outline_rounded,
                               onPressed: () async {
-                                final ok = await ref.read(authNotifierProvider.notifier).setupOffline(
-                                  name: _offlineNameController.text,
-                                  family: _offlineFamilyController.text,
-                                );
-                                if (ok && context.mounted) context.go('/home');
+                                final ok = await ref
+                                    .read(authNotifierProvider.notifier)
+                                    .setupOffline(
+                                      name: _offlineNameController.text,
+                                      family: _offlineFamilyController.text,
+                                    );
+                                if (!context.mounted) return;
+                                if (ok) {
+                                  context.go('/home');
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Nama Anda dan nama ruang keuangan wajib diisi.',
+                                      ),
+                                      backgroundColor: AppColors.expense,
+                                    ),
+                                  );
+                                }
                               },
                             ),
                           ],
